@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magic City 1929 — Everyday</title>
+<style>
+  :root{ --cream:#f2e8d5; --brass:#c9a86a; --ink:#14110c; }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0d0b08;font-family:Georgia,'Times New Roman',serif;color:var(--cream)}
+  #viewport{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:crosshair}
+  .overlay{position:fixed;z-index:5;pointer-events:none}
+  #brand{top:18px;left:22px;letter-spacing:.35em;font-size:13px;text-transform:uppercase}
+  #brand small{display:block;letter-spacing:.25em;font-size:10px;color:var(--brass);margin-top:6px}
+  #place{top:64px;left:22px;font-size:11px;letter-spacing:.2em;color:#d8c9a8;text-transform:uppercase}
+  #clock{top:18px;right:22px;font-size:13px;letter-spacing:.2em;color:var(--cream);text-align:right}
+  #clock small{display:block;color:var(--brass);font-size:10px;letter-spacing:.25em;margin-top:4px}
+  #welcome{left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,88vw);background:rgba(20,17,12,.82);border:1px solid rgba(201,168,106,.45);padding:28px 30px;text-align:center;backdrop-filter:blur(6px);pointer-events:auto}
+  #welcome[hidden]{display:none}
+  #welcome h1{font-size:22px;letter-spacing:.3em;margin:0 0 10px;color:var(--cream);font-weight:400}
+  #welcome p{font-size:13px;line-height:1.6;color:#d8c9a8;margin:0 0 18px}
+  #start{background:var(--brass);color:var(--ink);border:0;padding:12px 26px;letter-spacing:.25em;font-size:12px;text-transform:uppercase;cursor:pointer;font-family:inherit}
+  #start:hover{background:#e0c288}
+  #status{left:50%;bottom:96px;transform:translateX(-50%);font-size:12px;color:#e8b9a0;letter-spacing:.1em;max-width:90vw;text-align:center}
+  #caption{left:22px;bottom:22px;max-width:min(520px,70vw);font-size:13px;line-height:1.5;color:var(--cream);background:rgba(20,17,12,.55);border-left:2px solid var(--brass);padding:10px 14px}
+  #observe{position:fixed;right:22px;bottom:22px;z-index:6;background:transparent;color:var(--cream);border:1px solid var(--brass);padding:12px 18px;letter-spacing:.2em;font-size:11px;text-transform:uppercase;cursor:pointer;font-family:inherit}
+  #observe:hover{background:rgba(201,168,106,.15)}
+  #touch{position:fixed;bottom:86px;left:50%;transform:translateX(-50%);display:none;gap:10px;z-index:6}
+  #touch button{width:56px;height:56px;border-radius:50%;border:1px solid rgba(201,168,106,.6);background:rgba(20,17,12,.6);color:var(--cream);font-size:18px;touch-action:none}
+  @media (pointer:coarse){ #touch{display:flex} #caption{max-width:60vw} }
+  .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<canvas id="viewport" aria-label="First-person view of a 1929 city street"></canvas>
+<div class="overlay" id="brand">MAGIC CITY<small>BIRMINGHAM, 1929</small></div>
+<div class="overlay" id="place">Street · Meridian Row</div>
+<div class="overlay" id="clock"><span id="clock-time">00:00</span><small>LOCAL</small></div>
+<div id="welcome" role="dialog" aria-labelledby="welcome-title">
+  <h1 id="welcome-title">MAGIC CITY</h1>
+  <p>Take a walk down Meridian Row. WASD or arrow keys to move, mouse or drag to look. On touch screens use the arrow pad.</p>
+  <button id="start">Start walking</button>
+</div>
+<div id="status" class="overlay" role="status" aria-live="polite"></div>
+<div id="caption" class="overlay">The street is quiet. Lamps hum softly.</div>
+<button id="observe" aria-label="Request a street activity">Observe</button>
+<div id="touch" aria-hidden="false">
+  <button data-key="KeyW" aria-label="Move forward">▲</button>
+  <button data-key="KeyA" aria-label="Move left">◀</button>
+  <button data-key="KeyS" aria-label="Move back">▼</button>
+  <button data-key="KeyD" aria-label="Move right">▶</button>
+</div>
+<p class="sr">Use WASD or arrow keys to walk. The observe button describes a street activity.</p>
+
+<script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
+<script type="module" src="/main.mjs"></script>
+</body>
+</html>
