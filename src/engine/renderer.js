@@ -124,7 +124,9 @@ export function createVignette(renderer, opts = {}) {
   const geo = new THREE.PlaneGeometry(2, 2);
   const mat = new THREE.ShaderMaterial({
     uniforms: {
-      strength: { value: opts.strength ?? 0.32 },
+      // The street canyon already supplies strong natural edge framing.
+      // Keep this subtle enough that shaded asphalt still retains texture.
+      strength: { value: opts.strength ?? 0.14 },
       color: { value: new THREE.Color(0x05070a) },
     },
     vertexShader: `

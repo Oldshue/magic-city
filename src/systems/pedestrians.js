@@ -332,6 +332,37 @@ export function startPedestrians(ctx) {
   const pairedParts = [armMesh, armLMesh, thighMesh, calfMesh, shoeMesh];
   scene.add(...singleParts, ...pairedParts);
 
+  // Hundreds of instanced body pieces deliberately skip the sun shadow map
+  // to protect frame time. One instanced soft decal restores the essential
+  // shoe-to-ground contact cue for the whole crowd in a single draw call.
+  const shadowSize = 64;
+  const shadowPixels = new Uint8Array(shadowSize * shadowSize * 4);
+  for (let y = 0; y < shadowSize; y++) {
+    for (let x = 0; x < shadowSize; x++) {
+      const dx = (x + .5) / shadowSize * 2 - 1;
+      const dy = (y + .5) / shadowSize * 2 - 1;
+      const radius = Math.min(1, Math.hypot(dx,dy));
+      const alpha = Math.round(255 * .58 * Math.pow(1 - radius, 1.65));
+      const offset = (y * shadowSize + x) * 4;
+      shadowPixels[offset] = shadowPixels[offset + 1] = shadowPixels[offset + 2] = 0;
+      shadowPixels[offset + 3] = alpha;
+    }
+  }
+  const shadowTexture = new THREE.DataTexture(shadowPixels, shadowSize, shadowSize, THREE.RGBAFormat);
+  shadowTexture.needsUpdate = true;
+  const shadowMaterial = new THREE.MeshBasicMaterial({
+    map: shadowTexture, transparent: true, opacity: .62,
+    depthWrite: false, toneMapped: false, polygonOffset: true,
+    polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const shadowGeometry = new THREE.PlaneGeometry(1, .52);
+  shadowGeometry.rotateX(-Math.PI / 2);
+  const shadowMesh = new THREE.InstancedMesh(shadowGeometry, shadowMaterial, COUNT);
+  shadowMesh.name = 'Pedestrian contact shadows';
+  shadowMesh.userData.noShadow = true;
+  scene.add(shadowMesh);
+  const shadowScale = new THREE.Vector3();
+
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const qP = new THREE.Quaternion();
@@ -460,6 +491,11 @@ export function startPedestrians(ctx) {
           || (inHeaviestCorner(ox,oz) && !inRoad(ox,oz,ctx.streetSegments ?? []));
         const floor = p.floor ?? p.actor?.groundY ?? (onPavement ? SIDEWALK_HEIGHT : 0);
         const groundY = floor + bobY;
+
+        shadowScale.set(.78 * S, 1, .78 * S);
+        tmpPos.set(ox, floor + .012, oz);
+        m.compose(tmpPos, q, shadowScale);
+        shadowMesh.setMatrixAt(i, m);
 
         if (highDetail?.show(i, p, ox, oz, heading, floor, moving, dt)) {
           m.makeScale(0, 0, 0);
@@ -613,11 +649,13 @@ export function startPedestrians(ctx) {
       const n = people.length;
       coatMesh.count = n; skirtMesh.count = n; shoulderMesh.count = n; headMesh.count = n;
       brimMesh.count = n; crownMesh.count = n;
+      shadowMesh.count = n;
       armMesh.count = n * 2; armLMesh.count = n * 2;
       thighMesh.count = n * 2; calfMesh.count = n * 2; shoeMesh.count = n * 2;
       for (const mm of [coatMesh, skirtMesh, shoulderMesh, headMesh, brimMesh, crownMesh, armMesh, armLMesh, thighMesh, calfMesh, shoeMesh]) {
         mm.instanceMatrix.needsUpdate = true;
       }
+      shadowMesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

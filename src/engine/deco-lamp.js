@@ -63,7 +63,10 @@ export function setLampsNight(nightFactor) {
 
 const LAMP_POOL_SIZE = 12;
 const LIGHT_RANGE = 36;
-const LIGHT_INTENSITY = 380;
+// Keep pools readable without bleaching entire façades and sidewalks. The
+// warm storefront/interior sources provide local fill; street standards
+// should pool on the pavement, not become miniature floodlights.
+const LIGHT_INTENSITY = 135;
 const nearest = new Array(LAMP_POOL_SIZE);
 const nearestDistances = new Float64Array(LAMP_POOL_SIZE);
 let lampPool = null;

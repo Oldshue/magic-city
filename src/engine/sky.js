@@ -45,11 +45,11 @@ export function setWeatherDim(factor) {
 const KEYS = [
   [0.00, 0x0d1226, 0x201c2c, 0.0, 0.33, 60, 620], // midnight — the electric city keeps a floor of glow
   [0.20, 0x1c2238, 0x3a2c34, 0.05, 0.26, 35, 700],
-  [0.27, 0x4b6687, 0xce9877, 1.15, 0.44, 45, 1100], // dawn — long warm light
-  [0.40, 0x8fb6da, 0xdce6ec, 2.6, 0.68, 70, 2200],
-  [0.50, 0x6fa3d2, 0xe6ecf0, 2.9, 0.66, 90, 2600], // noon — crisp sun over a luminous southern sky bounce
-  [0.60, 0x8fb6da, 0xdce6ec, 2.6, 0.68, 70, 2200], // afternoon holds the same bright fill
-  [0.73, 0x465b7e, 0xcd896f, 1.15, 0.44, 45, 1100], // dusk
+  [0.27, 0x4b6687, 0xce9877, 1.2, 0.42, 45, 850], // dawn — long warm light
+  [0.40, 0x86afd5, 0xd9e2e8, 2.75, 0.78, 85, 1250],
+  [0.50, 0x6f9fca, 0xe4e9eb, 2.9, 0.72, 110, 1550], // noon — crisp sun plus believable southern sky bounce
+  [0.60, 0x86afd5, 0xd9e2e8, 2.75, 0.78, 85, 1250],
+  [0.73, 0x465b7e, 0xcd896f, 1.2, 0.42, 45, 850], // dusk
   [0.80, 0x1c2238, 0x3d2f38, 0.05, 0.26, 35, 700],
   [1.00, 0x0d1226, 0x201c2c, 0.0, 0.33, 60, 620],
 ];
@@ -59,7 +59,7 @@ const KEYS = [
 // exposure stays fixed, so exposure is swept the same way brightness is:
 // bright at noon, a warm mid-level at dawn/dusk, cool and dim at night.
 //
-const EXPOSURE = [1.0, 1.0, 1.05, 1.05, 1.15, 1.05, 1.05, 1.0, 1.0];
+const EXPOSURE = [1.0, 1.0, 1.06, 1.18, 1.2, 1.18, 1.06, 1.0, 1.0];
 
 // --- Canvas texture helpers for celestial/cloud billboards --------------
 function makeGlowTexture(size, coreHex, edgeHex) {
@@ -326,13 +326,25 @@ export function createSky(scene, fog, renderer) {
     // Sun arcs east->west across the southern sky (+Z is south).
     const elev = Math.sin((phase - 0.25) * Math.PI * 2); // >0 between dawn and dusk
     const azim = phase * Math.PI * 2 - Math.PI / 2;
-    const dirX = Math.cos(azim);
+    // Birmingham's useful daylight is predominantly southern. Compressing
+    // the east/west component keeps the downtown avenue floor in sunlight
+    // while still sweeping long shadows across it at morning and dusk.
+    const dirX = Math.cos(azim) * 0.45;
     const dirY = Math.max(elev, -0.2);
-    const dirZ = Math.sin(azim) * 0.4 + 0.35;
+    const dirZ = Math.sin(azim) * 0.55 + 0.45;
     sun.target.position.set(camX, 0, camZ);
     sun.position.set(camX + dirX * SUN_DIST, dirY * SUN_DIST + 40, camZ + dirZ * SUN_DIST);
     sun.intensity = KEYS[i][3] + (KEYS[i + 1][3] - KEYS[i][3]) * t;
     hemi.intensity = KEYS[i][4] + (KEYS[i + 1][4] - KEYS[i][4]) * t;
+    // Low southern sun carries warm amber; overhead daylight moves toward
+    // warm white. Updating the actual key light, rather than grading the
+    // finished frame, keeps material colors and night lighting honest.
+    const sunHeight = THREE.MathUtils.clamp((dirY + 0.04) / 0.85, 0, 1);
+    sun.color.setRGB(
+      THREE.MathUtils.lerp(1.0, 1.0, sunHeight),
+      THREE.MathUtils.lerp(0.67, 0.93, sunHeight),
+      THREE.MathUtils.lerp(0.43, 0.78, sunHeight)
+    );
 
     // Moon sits opposite the sun across the sky; its intensity ramp is set
     // further below once night glow is computed.

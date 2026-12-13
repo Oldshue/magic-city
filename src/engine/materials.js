@@ -221,34 +221,61 @@ function makeTerracottaTextures(size = 256) {
   return { map: toTexture(color, { srgb: true }), bump: toTexture(bump) };
 }
 
-// Asphalt: aggregate speckle, darkened tire tracks, center lane sheen, stains
-function makeAsphaltTextures(size = 256) {
+// Asphalt: warm aggregate, repaired cuts, hairline cracks, tire wear and
+// decades of small tonal variation. The larger tile keeps the first-person
+// foreground from reading as a repeated black carpet.
+function makeAsphaltTextures(size = 512) {
   const rng = rand(4004);
   const color = makeCanvas(size), bump = makeCanvas(size);
   const cx = color.getContext('2d'), bx = bump.getContext('2d');
-  cx.fillStyle = '#232426'; cx.fillRect(0, 0, size, size);
-  bx.fillStyle = '#606060'; bx.fillRect(0, 0, size, size);
-  for (let i = 0; i < size * size * 0.12; i++) {
+  cx.fillStyle = '#3a3834'; cx.fillRect(0, 0, size, size);
+  bx.fillStyle = '#777777'; bx.fillRect(0, 0, size, size);
+  // Broad, soft mineral variation survives mipmapping at driving distance.
+  for (let i = 0; i < 85; i++) {
     const x = rng() * size, y = rng() * size;
-    const g = Math.floor(30 + rng() * 60);
-    cx.fillStyle = 'rgba(' + g + ',' + g + ',' + (g + 4) + ',0.85)';
-    cx.fillRect(x, y, 1, 1);
-    const bt = Math.floor(90 + rng() * 90);
+    const rx = size * (0.025 + rng() * 0.12), ry = rx * (0.3 + rng());
+    const warm = rng() > 0.45;
+    cx.fillStyle = warm ? 'rgba(116,94,67,0.055)' : 'rgba(9,13,16,0.065)';
+    cx.beginPath(); cx.ellipse(x, y, rx, ry, rng() * Math.PI, 0, Math.PI * 2); cx.fill();
+  }
+  for (let i = 0; i < size * size * 0.085; i++) {
+    const x = rng() * size, y = rng() * size;
+    const g = Math.floor(42 + rng() * 76);
+    const grain = 0.7 + rng() * 1.25;
+    cx.fillStyle = 'rgba(' + (g + 3) + ',' + g + ',' + (g - 4) + ',0.72)';
+    cx.fillRect(x, y, grain, grain);
+    const bt = Math.floor(82 + rng() * 118);
     bx.fillStyle = 'rgb(' + bt + ',' + bt + ',' + bt + ')';
-    bx.fillRect(x, y, 1, 1);
+    bx.fillRect(x, y, grain, grain);
   }
+  // Faded wheel paths: irregular translucent strokes, not hard bands.
+  cx.lineCap = 'round';
   for (const cy of [size * 0.32, size * 0.68]) {
-    cx.fillStyle = 'rgba(8,8,9,0.32)';
-    cx.fillRect(0, cy - size * 0.05, size, size * 0.10);
-    bx.fillStyle = 'rgba(40,40,40,0.5)';
-    bx.fillRect(0, cy - size * 0.05, size, size * 0.10);
+    cx.strokeStyle = 'rgba(16,17,17,0.12)'; cx.lineWidth = size * 0.055;
+    cx.beginPath(); cx.moveTo(-20, cy); cx.bezierCurveTo(size*.25,cy+5,size*.7,cy-7,size+20,cy+3); cx.stroke();
   }
-  cx.fillStyle = 'rgba(160,160,170,0.06)';
-  cx.fillRect(0, size * 0.47, size, size * 0.06);
-  for (let i = 0; i < 3; i++) {
-    const x = rng() * size, y = rng() * size, r = size * (0.06 + rng() * 0.08);
-    cx.fillStyle = 'rgba(18,17,16,0.35)';
-    cx.beginPath(); cx.ellipse(x, y, r, r * 0.6, rng() * Math.PI, 0, Math.PI * 2); cx.fill();
+  // Period utility cuts and tar repairs with softened, worn edges.
+  for (let i = 0; i < 8; i++) {
+    const x = rng() * size, y = rng() * size;
+    const w = size * (0.045 + rng() * 0.15), h = size * (0.018 + rng() * 0.05);
+    cx.save(); cx.translate(x, y); cx.rotate((rng() - .5) * .35);
+    cx.fillStyle = 'rgba(20,21,20,0.22)'; cx.fillRect(-w/2,-h/2,w,h);
+    cx.strokeStyle = 'rgba(105,92,70,0.14)'; cx.lineWidth = 2; cx.strokeRect(-w/2,-h/2,w,h);
+    bx.fillStyle = 'rgba(56,56,56,0.38)'; bx.fillRect(-w/2,-h/2,w,h);
+    cx.restore();
+  }
+  // Fine branching cracks are sparse and low contrast, visible mainly in
+  // the near field where they help establish scale.
+  for (let i = 0; i < 18; i++) {
+    let x = rng() * size, y = rng() * size;
+    cx.strokeStyle = 'rgba(12,12,12,0.34)'; cx.lineWidth = .8 + rng() * 1.1;
+    bx.strokeStyle = 'rgba(42,42,42,0.55)'; bx.lineWidth = 1;
+    cx.beginPath(); bx.beginPath(); cx.moveTo(x,y); bx.moveTo(x,y);
+    for (let j = 0; j < 4 + Math.floor(rng()*5); j++) {
+      x += (rng()-.5)*24; y += 5+rng()*18;
+      cx.lineTo(x,y); bx.lineTo(x,y);
+    }
+    cx.stroke(); bx.stroke();
   }
   return { map: toTexture(color, { srgb: true }), bump: toTexture(bump) };
 }
@@ -534,7 +561,7 @@ export const materials = {
   /** Furnace district bloom — hot-metal gradient + flame noise. */
   furnaceGlow: basic({ color: 0xffffff, map: furnaceTex.map }),
   /** Street asphalt ribbon — aggregate, tire tracks, lane sheen. */
-  asphalt: std({ color: 0xffffff, map: asphaltTex.map, bumpMap: asphaltTex.bump, bumpScale: 0.4, roughness: 0.95, metalness: 0.0 }),
+  asphalt: std({ color: 0xffffff, map: asphaltTex.map, bumpMap: asphaltTex.bump, bumpScale: 0.52, roughness: 0.88, metalness: 0.0 }),
   /** Sidewalk paving — poured concrete slabs, joints, stains. */
   sidewalk: std({ color: 0xffffff, map: sidewalkTex.map, bumpMap: sidewalkTex.bump, bumpScale: 0.3, roughness: 0.9, metalness: 0.0 }),
   /** Streetcar rail — polished steel with polish streaks + rust flecks. */
@@ -556,7 +583,7 @@ export const materials = {
 applyWorldMapping(materials.limestone, { scale: 0.2778 });
 applyWorldMapping(materials.brick, { scale: 0.4 });
 applyWorldMapping(materials.terracotta, { scale: 0.55 });
-applyWorldMapping(materials.asphalt, { scale: 0.4 });
+applyWorldMapping(materials.asphalt, { scale: 0.12 });
 applyWorldMapping(materials.sidewalk, { scale: 0.5 });
 applyWorldMapping(materials.bronze, { scale: 0.6 });
 applyWorldMapping(materials.steelDark, { scale: 0.5 });
