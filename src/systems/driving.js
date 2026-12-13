@@ -13,6 +13,7 @@ import {
 import { createDriverPerformer } from '../engine/driver-performer.js';
 import { DOOR_OPEN_ANGLE, doorAngle, ENTRY, exitMotion } from '../engine/vehicle-access.js';
 import { createStreetContact, ROAD_HEIGHT, SIDEWALK_HEIGHT } from '../engine/street-layout.js';
+import { createVehicleShadowBatch } from '../engine/vehicle-shadows.js';
 
 const PHYSICS_STEP = 0.025;
 const CURB_MID_HEIGHT = (SIDEWALK_HEIGHT - ROAD_HEIGHT) * 0.5;
@@ -109,6 +110,18 @@ export function startDriving(ctx) {
 
   const parkedVehicles = cars.map(car=>setCarBounds(car.collider,car.x,car.z,car.heading,car));
   const removeParkedVehicles = controls.addMovingColliders?.(parkedVehicles);
+  const vehicleShadows=createVehicleShadowBatch(scene,cars.length,{name:'Driveable sedan'});
+  function updateVehicleShadows(){
+    for(let i=0;i<cars.length;i++){
+      const car=cars[i];
+      vehicleShadows.update(i,{
+        x:car.x,z:car.z,heading:car.heading,configuration:car.configuration,
+        wheels:car.wheels,supports:car.ride.support,
+      });
+    }
+    vehicleShadows.commit(cars.length);
+  }
+  updateVehicleShadows();
 
   // --- Boarding prompt (self-contained; no narrative module exists yet) --
   let promptEl = null;
@@ -816,7 +829,6 @@ export function startDriving(ctx) {
         c.stopLightMat.emissiveIntensity = c.braking ? 3.2 : on ? 0.75 : 0;
         for (const material of c.reflective) material.envMapIntensity = night ? 0.22 : 0.75;
       }
-
       updateEngineAudio();
 
       if (access) {
@@ -835,6 +847,7 @@ export function startDriving(ctx) {
       } else {
         updateProximityPrompt();
       }
+      updateVehicleShadows();
     },
     emitTireWater(emit) {
       if (isDriving && !access && !controls.isInputBlocked()) emit(activeCar,activeCar,cabinView);

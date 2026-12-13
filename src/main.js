@@ -35,6 +35,7 @@ import { createStreetReflection } from './engine/street-reflections.js';
 import { createWetStreet } from './engine/wet-street.js';
 import { cornerCrosswalks } from './engine/traffic-motion.mjs';
 import { addStreetSurfaces, getStreetSegments, inRoad, ROAD_HEIGHT } from './engine/street-layout.js';
+import { addStreetDetails } from './engine/street-details.js';
 import { materials } from './engine/materials.js';
 import * as deco from './engine/deco.js';
 import { createInteractions } from './engine/interactions.mjs';
@@ -95,6 +96,7 @@ async function boot() {
 
   const streetSegments = getStreetSegments(plan.streets);
   addStreetSurfaces(scene, streetSegments, materials);
+  addStreetDetails(scene, plan);
 
   // --- Ambient occlusion approximation, part 2: ground-contact decals --
   // Part 1 is the hemisphere light's dark ground-color tint (sky.js's

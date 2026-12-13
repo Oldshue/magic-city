@@ -3,6 +3,7 @@ import { applySedanRide, buildPeriodSedan, updateSedanWheels } from '../engine/p
 import { FORD_TUDOR, hitsMovingObstacle, LARGE_SEDAN, setCarBounds, stepSedanRide } from '../engine/vehicle-motion.mjs';
 import { createDriverPerformer } from '../engine/driver-performer.js';
 import { ROAD_HEIGHT } from '../engine/street-layout.js';
+import { createVehicleShadowBatch } from '../engine/vehicle-shadows.js';
 import { crossingVehicleScore } from '../engine/crossing-attention.mjs';
 import { advanceTraffic, blockerGap, canEnterCrosswalk, HEAVIEST_CORNER_CROSSWALK, junctionGap, lanePosition, makeJunction, reserveJunction, speedBefore, wrapDistance } from '../engine/traffic-motion.mjs';
 
@@ -157,6 +158,11 @@ export function startTraffic(ctx) {
   detailedTraffic.name = 'Detailed downtown traffic';
   streetReflection?.exclude(detailedTraffic);
   scene.add(detailedTraffic);
+  const vehicleShadows=createVehicleShadowBatch(scene,TOTAL,{name:'Traffic sedan'});
+  parkedSpots.forEach(([x,z,heading],k)=>vehicleShadows.update(COUNT+k,{
+    x,z,heading,configuration:LARGE_SEDAN,
+  }));
+  vehicleShadows.commit(TOTAL);
   const detailedPools = new Map([LARGE_SEDAN,FORD_TUDOR].map(config=>[config,lacquer.map(()=>[])]));
   const colliders = [];
   const playerCrossingBox = {};
@@ -400,6 +406,7 @@ export function startTraffic(ctx) {
       for (let i = 0; i < instances.length; i++) {
         const car = instances[i];
         const {heading,x:ox,z:oz,configuration} = car;
+        vehicleShadows.update(i,{x:ox,z:oz,heading,configuration});
         // Carry the shorter silhouette into the cheap distance meshes.
         const width = configuration.halfWidth / LARGE_SEDAN.halfWidth;
         const length = configuration.halfLength / LARGE_SEDAN.halfLength;
@@ -496,6 +503,7 @@ export function startTraffic(ctx) {
       // Render moving instances plus the static parked rows appended
       // after them (indices COUNT..TOTAL-1) — never clamp the parked cars away.
       const n = instances.length + PARKED;
+      vehicleShadows.commit(n);
       bodyMesh.count = n; hoodMesh.count = n; cabinMesh.count = n; roofMesh.count = n;
       boardMesh.count = n * 2; radiatorMesh.count = n;
       wheelMesh.count = n * 4; hubMesh.count = n * 4;
