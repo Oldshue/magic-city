@@ -268,21 +268,21 @@ function baseMasonry(B, M, profile, width, openings) {
   const stone = M[profile.base];
   const pale = profile.glazed ? M.ivory : profile.lobby ? M.brownstone : M.bone;
   const plasterStart = (profile.groundTop ?? SHOP_HEIGHT)+.12;
-  const top = profile.lowerTop-.28;
+  const pierHead = profile.lowerTop-.28;
   const stride = openings[1].x-openings[0].x;
   const count = openings.length;
   for (let i=0;i<=count;i++) {
     const x=(i-count/2)*stride;
     const column = arched ? .78 : .56;
-    const rows = Math.ceil((top-plasterStart)/.56);
-    const spacing = (top-plasterStart)/rows;
+    const rows = Math.ceil((pierHead-plasterStart)/.56);
+    const spacing = (pierHead-plasterStart)/rows;
     for (let r=0;r<rows;r++) {
       const panel = r%6===3 ? stone : pale;
       B.box(panel,x,plasterStart+(r+.5)*spacing,.105,column,spacing-.025,.25,'Rusticated piers');
     }
     B.box(M.granite,x,plasterStart+.23,.19,column+.20,.25,.40,'Pier bases');
-    B.box(pale,x,top-.17,.20,column+.27,.23,.39,'Pier capitals');
-    B.box(M.trim,x,top+.028,.22,column+.42,.12,.45,'Pier capitals');
+    B.box(pale,x,pierHead-.17,.20,column+.27,.23,.39,'Pier capitals');
+    B.box(M.trim,x,pierHead+.028,.22,column+.42,.12,.45,'Pier capitals');
   }
   for (const opening of openings) {
     casing(B, arched ? pale : M.terra, opening, arched ? .19 : .13);

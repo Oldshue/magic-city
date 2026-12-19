@@ -35,7 +35,7 @@ function shadowMaterial(map, opacity) {
 export function createVehicleShadowBatch(scene,capacity,{name='Vehicle'}={}) {
   const underGeo=new THREE.PlaneGeometry(1,1);underGeo.rotateX(-Math.PI/2);
   const tireGeo=new THREE.PlaneGeometry(1,1);tireGeo.rotateX(-Math.PI/2);
-  const underbody=new THREE.InstancedMesh(underGeo,shadowMaterial(radialTexture(96,.72,1.35),.76),capacity);
+  const underbody=new THREE.InstancedMesh(underGeo,shadowMaterial(radialTexture(96,.86,1.08),.89),capacity);
   const tires=new THREE.InstancedMesh(tireGeo,shadowMaterial(radialTexture(64,.88,1.8),.9),capacity*4);
   underbody.name=name+' underbody shadows';tires.name=name+' tire contact shadows';
   underbody.userData.noShadow=tires.userData.noShadow=true;
@@ -53,7 +53,7 @@ export function createVehicleShadowBatch(scene,capacity,{name='Vehicle'}={}) {
     const lowest=Math.min(...supportList);
     rotation.setFromAxisAngle(up,heading);
     position.set(x,ROAD_HEIGHT+lowest+.007,z);
-    scale.set(configuration.halfWidth*1.68,1,configuration.halfLength*1.7);
+    scale.set(configuration.halfWidth*2.28,1,configuration.halfLength*2.19);
     matrix.compose(position,rotation,scale);
     underbody.setMatrixAt(index,matrix);
 
@@ -69,7 +69,7 @@ export function createVehicleShadowBatch(scene,capacity,{name='Vehicle'}={}) {
       const wx=x+wheel.x*cosine+wheel.z*sine;
       const wz=z-wheel.x*sine+wheel.z*cosine;
       position.set(wx,ROAD_HEIGHT+(supportList[i]??0)+.009,wz);
-      scale.set(.48,1,.62);
+      scale.set(.62,1,.84);
       matrix.compose(position,rotation,scale);
       tires.setMatrixAt(index*4+i,matrix);
     }

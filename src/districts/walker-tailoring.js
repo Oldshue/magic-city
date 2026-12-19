@@ -226,15 +226,15 @@ export function buildWalkerFixture(ctx, shop, put, box, M, furniture, garments) 
     }
     furniture.push([displayStand-.45,displayStand+.45,-1.59,-.662]);
 
-    const window = side*2.72;
-    box(M.walnut,window,.295,-.96,2.42,.584,1.40);
-    box(ebonized,window,.588,-.96,2.47,.051,1.45);
-    box(M.brass,window,.365,-.247,2.37,.024,.018);
-    box(M.walnut,window,1.62,-1.669,2.45,2.10,.07);
+    const displayX = side*2.72;
+    box(M.walnut,displayX,.295,-.96,2.42,.584,1.40);
+    box(ebonized,displayX,.588,-.96,2.47,.051,1.45);
+    box(M.brass,displayX,.365,-.247,2.37,.024,.018);
+    box(M.walnut,displayX,1.62,-1.669,2.45,2.10,.07);
     for (let stripe=0;stripe<3;stripe++) {
-      box(felt,window-.79+stripe*.79,1.68,-1.612,.743,1.99,.039);
+      box(felt,displayX-.79+stripe*.79,1.68,-1.612,.743,1.99,.039);
     }
-    const formX = window-side*.13, formZ = -1.097;
+    const formX = displayX-side*.13, formZ = -1.097;
     if (side>0) displayTarget = [formX,1.82,formZ];
     const style = side<0 ? 'Navy serge' : 'Tobacco herringbone';
     const form = garments?.getObjectByName(style.replaceAll(' ', '_')) ?? garments?.getObjectByName(style);
@@ -248,19 +248,19 @@ export function buildWalkerFixture(ctx, shop, put, box, M, furniture, garments) 
     const ticket = ctx.deco.canvasSign(style.toUpperCase(),{
       width:1.14,canvasWidth:670,canvasHeight:105,colors:['#202d29','#95744b','#eedab2'],
     });
-    ticket.position.set(window+side*.035,.729,-.291);
+    ticket.position.set(displayX+side*.035,.729,-.291);
     ticket.rotation.x=-.17;
     shop.add(ticket);
     const id = side<0?'oxblood':'champagne';
     const display = square(silk[id]);
     display.setFold(.79);
-    display.group.position.set(window+side*.767,.666,-.585);
+    display.group.position.set(displayX+side*.767,.666,-.585);
     display.group.rotation.set(.09,side*.30,-side*.11);
     display.group.scale.setScalar(.76);
     display.group.name = 'Displayed ' + POCKET_SQUARES[id].name.toLowerCase();
     shop.add(display.group);
-    box(M.paper,window+side*.711,.643,-.583,.339,.093,.29);
-    furniture.push([window-1.26,window+1.26,-1.74,-.216]);
+    box(M.paper,displayX+side*.711,.643,-.583,.339,.093,.29);
+    furniture.push([displayX-1.26,displayX+1.26,-1.74,-.216]);
 
     const taskLight = new THREE.SpotLight(0xffe2b5, 42, 5.6, .66, .74, 1.6);
     taskLight.position.set(window-.24,3.23,-.115);

@@ -178,12 +178,25 @@ export const FORD_TUDOR = sedanConfiguration({
   idleNote:33, engineRange:56,
 });
 
-export function stepSedanControls(car, throttle, steer, parking, dt) {
+// The rear tyres lose lateral grip progressively. Releasing the lever restores
+// traction over several physics steps, even if the driver holds full lock.
+export function stepDrift(car, held, steer, dt) {
+  const speed=Math.abs(car.speed);
+  const demand=held ? Math.max(0,Math.min(1,(speed-2)/6)) : 0;
+  car.drift=(car.drift ?? 0)+(demand-(car.drift ?? 0))*-Math.expm1(-(held?10:5.8)*dt);
+  const target=-steer*car.drift*Math.min(5.5,speed*.34);
+  car.slip=(car.slip ?? 0)+(target-(car.slip ?? 0))*-Math.expm1(-(held?7:9)*dt);
+  if(speed<.35) car.slip=car.drift=0;
+  return car.slip;
+}
+
+export function stepSedanControls(car, throttle, steer, parking, dt, handbrake=false) {
   const config = car.configuration ?? LARGE_SEDAN;
   const speed = car.speed;
-  car.braking = parking || throttle * speed < -0.05;
+  car.braking = parking || handbrake || throttle * speed < -0.05;
   if (car.braking || !throttle) {
     const deceleration = parking ? config.parkingBrake
+      : handbrake ? config.parkingBrake * (throttle*speed>0 ? .39 : .74)
       : car.braking ? config.serviceBrake * Math.abs(throttle) : config.coastDrag;
     car.speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - deceleration * dt);
   } else {
@@ -192,7 +205,8 @@ export function stepSedanControls(car, throttle, steer, parking, dt) {
       : config.reversePower;
     car.speed = Math.max(-config.reverseLimit, Math.min(config.maxSpeed, speed + acceleration * throttle * dt));
   }
-  const gripAngle = Math.atan2(config.grip * config.wheelbase, car.speed * car.speed);
+  stepDrift(car,handbrake && !parking,steer,dt);
+  const gripAngle = Math.atan2(config.grip * config.wheelbase * (1 + 1.14*car.drift), car.speed * car.speed);
   const target = steer * Math.min(config.steeringLock, gripAngle);
   car.steeringAngle = target + (car.steeringAngle - target) * Math.exp(-config.steeringResponse * dt);
 }

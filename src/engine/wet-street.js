@@ -55,16 +55,18 @@ vec3 wetStreetRadiance(vec3 base, vec3 world) {
   vec3 towardEye = cameraPosition - world;
   float distanceToEye = length(towardEye);
   float grazing = 1.0 - clamp(towardEye.y / max(.1, distanceToEye), 0.0, 1.0);
-  float fresnel = .045 + .955 * pow(grazing, 4.0);
-  float sheen = wetStreetAmount * wetStreetAmount * (.08 + .15 * coarse);
-  float strength = (sheen + .81 * pool) * fresnel * block * rim * wetStreetVisibility;
-  vec2 warp = vec2(grain - .5, coarse - .5) * mix(.017, .003, pool);
+  float fresnel = .095 + .905 * pow(grazing, 3.1);
+  float sheen = wetStreetAmount * wetStreetAmount * (.17 + .26 * coarse);
+  float strength = min(.94,sheen + .87 * pool) * fresnel * block * rim * wetStreetVisibility;
+  vec2 warp = vec2(grain - .5, coarse - .5) * mix(.013, .0013, pool);
   if (pool > .01 && wetStreetRain > .01) {
     vec2 ripples = wetStreetRipple(p * 2.7) + wetStreetRipple(p * 2.7 + vec2(.53, .67));
     warp += ripples * (.008 * wetStreetRain * pool * (1.0 - smoothstep(9.0, 32.0, distanceToEye)));
   }
-  vec3 city = textureLod(wetStreetImage, uv + warp, mix(2.75, .15, pool)).rgb;
-  return mix(base, city, strength);
+  vec3 city = textureLod(wetStreetImage, uv + warp, mix(2.1, .02, pool)).rgb;
+  float lit = smoothstep(.09,.85,max(city.r,max(city.g,city.b)));
+  vec3 glint = city * (1. + lit * vec3(.48,.34,.22));
+  return mix(base,glint,min(.95,strength*(1.+.42*lit)));
 }
 `;
 
@@ -150,7 +152,7 @@ export function createWetStreet(renderer, asphalt) {
       || Math.abs(capturedAim.dot(camera.quaternion)) < .99965;
     // Reproject the last capture for a frame on small camera moves. Refresh immediately
     // on a fast pan, a change of view, or a resize.
-    if (sinceCapture >= .031 || cameraMoved || !capturedLens.equals(camera.projectionMatrix)
+    if (sinceCapture >= .045 || cameraMoved || Math.abs(capturedLens.elements[5]-camera.projectionMatrix.elements[5])>.018
         || width !== target.width || height !== target.height) {
       if (!renderReflection(scene, camera, width, height)) return;
       sinceCapture = 0;

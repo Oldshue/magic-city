@@ -1,6 +1,7 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { mergeGeometries } from '../engine/deco-shared.js';
 import { SIDEWALK_HEIGHT } from '../engine/street-layout.js';
+import {addGrain} from '../engine/surface-grain.js';
 import { mapShopUV } from '../engine/shop-surfaces.js';
 import { buildShopEntrance } from '../engine/shop-entrance.js';
 import { SHOP_MENUS } from '../gameplay/shop-state.mjs';
@@ -297,9 +298,11 @@ function registerWindowDisplay(ctx, shop, spec, displays) {
   });
 }
 
-export async function add20thStreetStores(ctx, parent, surfaces) {
+export async function add20thStreetStores(ctx, districtGroup, surfaces) {
   const garments = await loadWalkerWindows();
   const M = makeShopMaterials(surfaces,ctx.environment);
+  addGrain(M.brass,'brass',.33);
+  ctx.streetReflection?.reflect(M.brass);
   ctx.streetReflection?.reflect(M.glass);
   ctx.streetReflection?.reflect(M.display.pane);
   const footprintBoxes = [];
@@ -313,7 +316,7 @@ export async function add20thStreetStores(ctx, parent, surfaces) {
     const {shop, collision, service, displays, entrance} = makeShop(spec,depth/2,ctx,M,garments);
     shop.position.set(frontX,SIDEWALK_HEIGHT,frontZ);
     shop.rotation.y = side * Math.PI/2;
-    parent.add(shop);
+    districtGroup.add(shop);
     if (entrance) ctx.shopEntrances.push(entrance);
     if (displays.length) {
       registerWindowDisplay(ctx,shop,spec,displays);
@@ -330,11 +333,11 @@ export async function add20thStreetStores(ctx, parent, surfaces) {
       ctx.characters.push(actor);
       if (service) {
         const target = displays[0]?.target ?? service.displayTarget;
-        const window = target ? {
+        const displayWindow = target ? {
           point:shop.localToWorld(new THREE.Vector3(target[0],0,1.36)),
           target:shop.localToWorld(new THREE.Vector3(...target)),
         } : null;
-        ctx.shopCounters.push({kind:spec.kind,name:spec.name,shop,actor,service,window,entrance});
+        ctx.shopCounters.push({kind:spec.kind,name:spec.name,shop,actor,service,displayWindow,entrance});
       }
     }
   }

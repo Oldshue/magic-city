@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { bar, batch, box, headlightBeam, loft, pane, panel, seatFabric, surface } from './vehicle-geometry.js';
+import {addGrain} from './surface-grain.js';
 import { buildFordTudorBody } from './ford-tudor.js';
 import { buildWindshield } from './windshield.js';
 import { createSedanRide, FORD_TUDOR, LARGE_SEDAN, FRONT_AXLE_Z, REAR_AXLE_Z, HALF_TRACK, TYRE_RADIUS, frontWheelAngle } from './vehicle-motion.mjs';
@@ -162,7 +163,7 @@ export function buildPeriodSedan(bodyColor, environment, {whitewall = false, pow
     color: 0x171b1b, roughness: 0.32, metalness: 0.28, clearcoat: 0.52,
     clearcoatRoughness: 0.31, side: THREE.DoubleSide, envMap: environment, envMapIntensity: 0.65,
   });
-  const metal = new THREE.MeshStandardMaterial({color:0xc6beac, roughness:0.26, metalness:0.87, envMap:environment});
+  const metal = addGrain(new THREE.MeshStandardMaterial({color:0xd8d6ce, roughness:.215, metalness:.92, envMap:environment}),'chrome',.19);
   const rubber = new THREE.MeshStandardMaterial({color:0x292725, roughness:0.88});
   const whitewallMaterial = new THREE.MeshStandardMaterial({color:0xc7bda3, roughness:0.86});
   const roofMaterial = new THREE.MeshStandardMaterial({color:0x252525, roughness:0.93});

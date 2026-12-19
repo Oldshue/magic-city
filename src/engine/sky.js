@@ -59,7 +59,7 @@ const KEYS = [
 // exposure stays fixed, so exposure is swept the same way brightness is:
 // bright at noon, a warm mid-level at dawn/dusk, cool and dim at night.
 //
-const EXPOSURE = [1.0, 1.0, 1.06, 1.18, 1.2, 1.18, 1.06, 1.0, 1.0];
+const EXPOSURE = [1.12, 1.14, 1.23, 1.19, 1.18, 1.19, 1.24, 1.14, 1.12];
 
 // --- Canvas texture helpers for celestial/cloud billboards --------------
 function makeGlowTexture(size, coreHex, edgeHex) {
@@ -207,6 +207,12 @@ export function createSky(scene, fog, renderer) {
           color = mix(color, mix(color, cloudColor, 0.65), highCover * horizonFade * 0.65);
           color = mix(color, cloudColor, lowCover * horizonFade * 0.88);
 
+          // Low industrial backlight catches the underside of the cloud deck.
+          float furnace = pow(max(0.,dot(ray,normalize(vec3(.12,.045,1.)))),9.)
+            * exp(-9.*abs(ray.y-.04));
+          color += vec3(.39,.079,.018)*furnace*night*(.8+.5*overcast);
+          float amber = clearLight*(1.-smoothstep(.18,.74,sunDirection.y));
+          color += vec3(.19,.075,.02)*amber*exp(-4.*altitude);
           gl_FragColor = vec4(color, 1.0);
           #include <colorspace_fragment>
         }`,
@@ -371,22 +377,29 @@ export function createSky(scene, fog, renderer) {
       fog.far *= (1 - _weatherDim * 0.45);
     }
 
+    // Shorter extinction length separates successive blocks in humid air.
+    const lowSun=1-THREE.MathUtils.smoothstep(Math.abs(elev),.12,.73);
+    fog.near=8+fog.near*.13;
+    fog.far*=.63-.055*lowSun;
+    fog.far=Math.max(390,fog.far);
+    hemi.intensity*=1.22+.41*lowSun;
     if (renderer) {
       const exposure = EXPOSURE[i] + (EXPOSURE[i + 1] - EXPOSURE[i]) * t;
-      renderer.toneMappingExposure = exposure * (1 - _weatherDim * 0.15);
+      renderer.toneMappingExposure = exposure * (1 - _weatherDim * 0.065);
     }
 
     let glow = 0;
     if (phase > 0.80 || phase < 0.20) glow = 1;
     else if (phase >= 0.72 && phase <= 0.80) glow = (phase - 0.72) / 0.08;
     else if (phase >= 0.20 && phase <= 0.27) glow = 1 - (phase - 0.20) / 0.07;
+    glow=Math.max(glow,lowSun*.44,sunHeight<.68 ? _weatherDim*.34 : 0);
     setGlassNightGlow(glow);
     lastGlow = glow;
 
     hemi.color.copy(HEMI_SKY_DAY).lerp(HEMI_SKY_NIGHT, glow);
     hemi.groundColor.copy(HEMI_GROUND_DAY).lerp(HEMI_GROUND_NIGHT, glow);
 
-    furnaceFill.intensity = glow * 0.21 * (1 - _weatherDim * 0.4);
+    furnaceFill.intensity = glow * 0.31 * (1 - _weatherDim * 0.4);
     moon.intensity = glow * 0.29 * (1 - _weatherDim * 0.3);
 
     const dlen = Math.hypot(dirX, dirY, dirZ) || 1;
@@ -399,7 +412,7 @@ export function createSky(scene, fog, renderer) {
     moonSprite.position.set(camX - ndx * SKY_R, Math.max(-ndy, 0.05) * SKY_R + 60, camZ - ndz * SKY_R);
     moonSprite.material.opacity = THREE.MathUtils.clamp(-elev * 3.2, 0, 1) * (1 - _weatherDim * 0.5);
 
-    starMat.opacity = glow * 0.85 * (1 - _weatherDim * 0.7);
+    starMat.opacity = THREE.MathUtils.smoothstep(-elev,.08,.43) * .67 * (1 - _weatherDim * .96);
 
     return phase;
   }

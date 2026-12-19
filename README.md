@@ -16,7 +16,7 @@ Uniformed patrols now walk the city. Officers who see sustained driving above 27
 
 Controls: WASD/arrows to walk or drive, Shift to sprint, E to interact/leave a vehicle, J for the case journal, M for the city map (evidence ◆, witnesses ●, case office ✦), H for the horn. Drag the scene to look when pointer lock is unavailable. Touch uses the existing stick and interaction button.
 
-While driving, press C or tap Cabin view to sit behind the wheel. Cars brake for pedestrians in their path on the marked crossings and can pull away once the lane clears.
+While driving, press C or tap Cabin view to sit behind the wheel. Hold Space while steering at speed to slide the rear tires, then release Space to regain grip. Cars brake for pedestrians in their path on the marked crossings and can pull away once the lane clears.
 
 Install test-only dependencies with `npm ci`, then run the gameplay, real controls, crowd geometry and DOM interaction checks with `npm test`. The static browser game needs no package installation or build step. DOM checks execute the actual case UI and controls without rendering WebGL. Rendered acceptance must additionally cover fresh boot, dialogue choices, all three evidence locations, proven/unproven/wrong verdicts, map marker alignment on desktop/touch, replay, refresh/resume and unavailable storage, walking/vehicle handoff and journal movement blocking.
 

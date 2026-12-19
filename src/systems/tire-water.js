@@ -210,10 +210,10 @@ export function startTireWater(ctx, driving, traffic) {
     if (wetness < .08 || dt <= 0 || speed < MIN_ROLL
       || car.x < minX - 2 || car.x > maxX + 2 || car.z < minZ - 3 || car.z > maxZ + 3
       || (camera.position.x - car.x)**2 + (camera.position.z - car.z)**2 > WORLD_RANGE**2) return;
-    let history = contacts.get(car);
-    if (!history) {
-      history = model.wheels.map(()=>({frame:-2, drops:0, ripples:0, rippleStep:.46, inPool:false}));
-      contacts.set(car,history);
+    let contactTrail = contacts.get(car);
+    if (!contactTrail) {
+      contactTrail = model.wheels.map(()=>({frame:-2, drops:0, ripples:0, rippleStep:.46, inPool:false}));
+      contacts.set(car,contactTrail);
     }
     const sine = Math.sin(car.heading), cosine = Math.cos(car.heading);
     const sign = Math.sign(car.speed);
@@ -221,7 +221,7 @@ export function startTireWater(ctx, driving, traffic) {
     let audibleWater = 0;
 
     for (let i = 0; i < model.wheels.length; i++) {
-      const wheel = model.wheels[i], path = history[i];
+      const wheel = model.wheels[i], path = contactTrail[i];
       const x = car.x + wheel.x * cosine + wheel.z * sine;
       const z = car.z - wheel.x * sine + wheel.z * cosine;
       const yaw = car.heading + wheel.holder.rotation.y;

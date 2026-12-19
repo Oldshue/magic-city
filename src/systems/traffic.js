@@ -1,4 +1,5 @@
 /** Period traffic with lane spacing, and right-of-way at First and 20th. */
+import {createScatter} from '../engine/light-scatter.js';
 import { applySedanRide, buildPeriodSedan, updateSedanWheels } from '../engine/period-sedan.js';
 import { FORD_TUDOR, hitsMovingObstacle, LARGE_SEDAN, setCarBounds, stepSedanRide } from '../engine/vehicle-motion.mjs';
 import { createDriverPerformer } from '../engine/driver-performer.js';
@@ -11,6 +12,7 @@ export function startTraffic(ctx) {
   const { THREE, scene, plan, getDayPhase, streetReflection } = ctx;
   const avenues = (plan.streets || []).filter((s) => s.class === 'avenue');
   const has20thStreet = avenues.some(street => street.name === '20th Street North');
+  const beams=createScatter(scene,96,'Passing headlamps');
   const routes = [];
   for (const st of avenues) {
     const pts = st.path.map(([x, z]) => new THREE.Vector3(x, 0, z));
@@ -399,9 +401,9 @@ export function startTraffic(ctx) {
     canStepInCrossing(x,z) {
       return !crossingVehicles().some(box=>hitsMovingObstacle(box,x,z,.32));
     },
-    update(dt) {
+    update(dt,elapsed,rain=0) {
       const phase = getDayPhase();
-      const night = phase < 0.22 || phase > 0.8;
+      const night = phase < .29 || phase > .69 || rain>.28;
       stepTraffic(dt);
       for (let i = 0; i < instances.length; i++) {
         const car = instances[i];
@@ -419,7 +421,17 @@ export function startTraffic(ctx) {
         m.compose(tmpPos,qGlow,s);
         glowMesh.setMatrixAt(i,m);
 
-        if (showDetail(car,i,night,dt)) {
+        const detailed=showDetail(car,i,night,dt);
+        if(night && (ox-ctx.camera.position.x)**2+(oz-ctx.camera.position.z)**2<78**2){
+          const reach=detailed?2.18:2.02, offset=detailed?.66:.42;
+          for(let side=-1;side<=1;side+=2){
+            const x=ox+fwdX*reach+latX*offset*side,z=oz+fwdZ*reach+latZ*offset*side;
+            const y=detailed?.8:1;
+            beams.glow(x,y,z,1.6,1.45,1,.8,.48,.82);
+            beams.beam(x,y,z,fwdX*11,-.78,fwdZ*11,.24,3.6,1,.77,.45,.12+.19*rain);
+          }
+        }
+        if (detailed) {
           m.makeScale(0,0,0);
           for (const [mesh,count] of legacyParts) {
             for (let part=0;part<count;part++) mesh.setMatrixAt(i*count+part,m);
@@ -525,7 +537,8 @@ export function startTraffic(ctx) {
       bumperMesh.instanceMatrix.needsUpdate = true;
       spareMesh.instanceMatrix.needsUpdate = true;
 
-      lampMat.emissiveIntensity = night ? 1.8 : 0.0;
+      beams.commit();
+      lampMat.emissiveIntensity = night ? 2.6 : 0.0;
       glowMat.opacity = night ? 0.4 : 0.0;
     },
   };

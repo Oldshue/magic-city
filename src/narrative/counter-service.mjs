@@ -56,7 +56,7 @@ export async function initCounterService(ctx,root) {
   document.head.appendChild(style);
 
   const dialog = ui.querySelector('#mc-counter-dialog'), choices = ui.querySelector('#mc-counter-choices');
-  const location = ui.querySelector('#mc-counter-place'), cash = ui.querySelector('#mc-counter-cash');
+  const counterPlace = ui.querySelector('#mc-counter-place'), cash = ui.querySelector('#mc-counter-cash');
   const speaker = ui.querySelector('#mc-counter-speaker'), line = ui.querySelector('#mc-counter-line');
   const receipt = ui.querySelector('#mc-counter-receipt');
   const scratch = new ctx.THREE.Vector3(), focus = new ctx.THREE.Vector3(), aim = new ctx.THREE.Quaternion();
@@ -178,7 +178,7 @@ export async function initCounterService(ctx,root) {
 
   function draw(counter,message) {
     const kind=counter.kind, menu=SHOP_MENUS[kind], phase=state.status(kind);
-    location.textContent=counter.name;
+    counterPlace.textContent=counter.name;
     cash.textContent=cost(state.cash())+' in pocket';
     speaker.textContent=menu.person;
     const dialogue=message || (phase==='ready' ? 'ready' : phase==='serving' ? 'ordered'
@@ -310,7 +310,8 @@ export async function initCounterService(ctx,root) {
   return {canServePatron,servePatron,patronReady,finishPatron,update(dt) {
     voices.update(dt);
     const targetFov = open ? defaultFov - 10 : defaultFov;
-    if (ctx.camera.fov !== targetFov) {
+    // Walking and driving own the lens outside an active conversation.
+    if (open && ctx.camera.fov !== targetFov) {
       ctx.camera.fov += (targetFov - ctx.camera.fov) * (1 - Math.exp(-dt * 10));
       if (Math.abs(ctx.camera.fov - targetFov) < .02) ctx.camera.fov = targetFov;
       ctx.camera.updateProjectionMatrix();

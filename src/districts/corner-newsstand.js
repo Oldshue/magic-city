@@ -1,5 +1,6 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { mergeGeometries, rand } from '../engine/deco-shared.js';
+import { addGrain } from '../engine/surface-grain.js';
 import { registerNightEmission } from '../engine/materials.js';
 import { mapShopUV } from '../engine/shop-surfaces.js';
 import { ROAD_HEIGHT, SIDEWALK_HEIGHT } from '../engine/street-layout.js';
@@ -188,6 +189,8 @@ export function addCornerNewsstand(ctx, district, surfaces) {
     color:0xffebc9, emissive:0xffd598, roughness:.59,
   }),.45,1.85);
   const newsprint=printEdition();
+  addGrain(brass,'brass',.33);
+  ctx.streetReflection?.reflect(brass);
   ctx.streetReflection?.reflect(zinc);
   const {walnut,marble}=surfaces;
   const batches=new Map();

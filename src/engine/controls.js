@@ -33,8 +33,7 @@ export const EYE_HEIGHT = 1.7;
 const WALK = 6.5; // m/s — brisk city stride; Shift sprints
 const SPRINT = 16.8; // m/s — a real dash for covering blocks
 export const PLAYER_RADIUS = 0.45; // body radius for collision padding
-const BOB_FREQ = 1.7; // bob cycles per second at walk speed
-const BOB_AMP = 0.05; // meters of head-bob at full walk speed
+import {stepWalk, applyLens} from './camera-motion.mjs';
 const LOOK_SENSITIVITY = 0.0025; // radians/px — mouse drag-to-look fallback
 const TOUCH_LOOK_SENSITIVITY = 0.0032; // radians/px — one-finger drag-to-look
 const PITCH_LIMIT = Math.PI / 2 - 0.01; // mirrors PointerLockControls' own clamp
@@ -79,7 +78,10 @@ export function createControls(camera, domElement, bounds) {
   function isInputBlocked() { return inputBlockers.size > 0; }
   function setInputBlocked(owner, blocked) {
     if (blocked) { inputBlockers.add(owner); for (const key in keys) keys[key] = false; virtualMove.x = 0; virtualMove.z = 0; }
-    else inputBlockers.delete(owner);
+    else if (inputBlockers.delete(owner) && !isInputBlocked()) {
+      // Ease back from the lens used by a shop conversation.
+      gait.fov=camera.fov ?? 70;
+    }
     controls.enabled = enabled && !isInputBlocked();
   }
 
@@ -168,7 +170,7 @@ export function createControls(camera, domElement, bounds) {
     return movingBoxes;
   }
 
-  let bobPhase = 0;
+  const gait = {phase:0, amplitude:0, height:0, fov:70};
 
   function movingObstacleAt(x, z) {
     for (const box of getMovingColliderBoxes()) {
@@ -194,6 +196,7 @@ export function createControls(camera, domElement, bounds) {
    * @param {number} dt seconds */
   function update(dt) {
     if (!enabled || isInputBlocked()) return;
+    const startX=camera.position.x, startZ=camera.position.z;
     let ix = 0, iz = 0;
     if (keys['KeyW'] || keys['ArrowUp']) iz -= 1;
     if (keys['KeyS'] || keys['ArrowDown']) iz += 1;
@@ -251,10 +254,11 @@ export function createControls(camera, domElement, bounds) {
       }
     }
 
-    // Head-bob: subtle sinusoidal rise tied to travel speed, easing to rest when stopped.
-    const speedRatio = moving ? ((keys['ShiftLeft'] || keys['ShiftRight']) ? SPRINT / WALK : 1) : 0;
-    bobPhase += dt * BOB_FREQ * Math.PI * 2 * speedRatio;
-    camera.position.y = EYE_HEIGHT + Math.sin(bobPhase) * BOB_AMP * speedRatio;
+    // Actual travel keeps footsteps quiet when pushing against a wall.
+    const speed=Math.hypot(camera.position.x-startX,camera.position.z-startZ)/Math.max(dt,.00001);
+    stepWalk(gait,speed,dt);
+    camera.position.y=EYE_HEIGHT+gait.height;
+    applyLens(camera,gait.fov);
   }
 
   /** Set spawn position/yaw from the plan. @param {[number,number]} pos @param {number} yawDeg */
@@ -267,7 +271,12 @@ export function createControls(camera, domElement, bounds) {
    * systems call setEnabled(false) to take over the camera, and setEnabled(true) to
    * hand it back on exit.
    * @param {boolean} v */
-  function setEnabled(v) { enabled = v; controls.enabled = enabled && !isInputBlocked(); }
+  function setEnabled(v) {
+    enabled=v;
+    controls.enabled=enabled && !isInputBlocked();
+    gait.amplitude=0;
+    gait.fov=camera.fov ?? 70;
+  }
 
   /** Read-only reference to the raw, unpadded collider boxes registered via addColliders —
    * for systems that need their own collision padding (e.g. car-sized instead of player-sized).

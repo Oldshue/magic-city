@@ -49,7 +49,7 @@ export function startSystems(ctx) {
       if (ambience) ambience.update(dt, elapsed, ambienceExtra);
       if (jazz) jazz.update(dt, elapsed);
       if (driving) driving.update(dt, elapsed, weather?.rainfall ?? 0);
-      if (traffic) traffic.update(dt, elapsed);
+      if (traffic) traffic.update(dt, elapsed, weather?.rainfall ?? 0);
       if (police) police.update(dt, elapsed);
       ctx.counterService?.update(dt);
       crownPatrons?.update(dt);

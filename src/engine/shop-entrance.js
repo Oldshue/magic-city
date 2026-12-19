@@ -9,7 +9,7 @@ export function buildShopEntrance(THREE, shop, paint, materials, jamb, recess, h
   const hingeX = -clearHalf + .011;
   const hingeZ = recess + .091;
   const bottom = recess ? .039 : .106;
-  const top = head - .071;
+  const doorHead = head - .071;
   const thickness = ENTRANCE_THICKNESS;
   const leaf = new THREE.Group();
   leaf.name = 'Hinged entrance door';
@@ -17,14 +17,14 @@ export function buildShopEntrance(THREE, shop, paint, materials, jamb, recess, h
   shop.add(leaf);
 
   const center = width*.5, stile = .102, kick = .927;
-  const lowerRail = bottom+.12, upperRail = top-.068;
+  const lowerRail = bottom+.12, upperRail = doorHead-.068;
   const join = kick+.071;
   const lightHeight = upperRail-join-.12;
   const lightCenter = join+.057+lightHeight*.5;
   const unpainted = [];
   const frame = [
-    box(stile*.5,(bottom+top)*.5,0,stile,top-bottom,thickness),
-    box(width-stile*.5,(bottom+top)*.5,0,stile,top-bottom,thickness),
+    box(stile*.5,(bottom+doorHead)*.5,0,stile,doorHead-bottom,thickness),
+    box(width-stile*.5,(bottom+doorHead)*.5,0,stile,doorHead-bottom,thickness),
     box(center,lowerRail,0,width-.10,.24,thickness),
     box(center,upperRail,0,width-.10,.136,thickness),
     box(center,join,0,width-.11,.123,thickness),
@@ -69,7 +69,7 @@ export function buildShopEntrance(THREE, shop, paint, materials, jamb, recess, h
     }
     hardware.push(bar([gripX,gripY-.080,side*.086],[gripX,gripY+.080,side*.086],.0105,11));
   }
-  for (const y of [bottom+.28,1.45,top-.25]) {
+  for (const y of [bottom+.28,1.45,doorHead-.25]) {
     hardware.push(box(.023,y,-.035,.056,.117,.013));
     hardware.push(bar([.006,y-.061,-.045],[.006,y+.061,-.045],.013,13));
   }
@@ -77,9 +77,9 @@ export function buildShopEntrance(THREE, shop, paint, materials, jamb, recess, h
 
   const bell = new THREE.Group();
   bell.name = 'Brass entrance bell';
-  bell.position.set(hingeX+.176,top-.018,hingeZ-.109);
+  bell.position.set(hingeX+.176,doorHead-.018,hingeZ-.109);
   shop.add(bell);
-  batch(shop,[bar([bell.position.x,top+.025,hingeZ],[bell.position.x,top+.008,bell.position.z],.010,10)],brass);
+  batch(shop,[bar([bell.position.x,doorHead+.025,hingeZ],[bell.position.x,doorHead+.008,bell.position.z],.010,10)],brass);
   const outline = [[.043,-.103],[.046,-.097],[.037,-.083],[.030,-.052],[.021,-.038],[.012,-.030],[.006,-.025]]
     .map(([x,y])=>new THREE.Vector2(x,y));
   const shade = new THREE.LatheGeometry(outline,22);

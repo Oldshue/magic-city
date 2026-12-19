@@ -126,10 +126,10 @@ export async function build(ctx) {
     base.position.set(midX, EMB_BASE_H / 2, EMB_Z);
     base.castShadow = true; base.receiveShadow = true;
     group.add(base);
-    const top = new THREE.Mesh(new THREE.BoxGeometry(len, EMB_TOP_H, EMB_TOP_W), ashlarMat);
-    top.position.set(midX, EMB_BASE_H + EMB_TOP_H / 2, EMB_Z);
-    top.castShadow = true; top.receiveShadow = true;
-    group.add(top);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(len, EMB_TOP_H, EMB_TOP_W), ashlarMat);
+    cap.position.set(midX, EMB_BASE_H + EMB_TOP_H / 2, EMB_Z);
+    cap.castShadow = true; cap.receiveShadow = true;
+    group.add(cap);
     for (const side of [-1, 1]) {
       const wall = new THREE.Mesh(new THREE.BoxGeometry(len, 4.2, 1.1), ashlarMat);
       wall.position.set(midX, 2.1, EMB_Z + side * (EMB_BASE_W / 2 - 0.55));

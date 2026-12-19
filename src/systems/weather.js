@@ -36,7 +36,7 @@ import { setWeatherDim } from '../engine/sky.js';
 import { VIEW_EFFECTS_LAYER } from '../engine/renderer.js';
 import { underStoreCover } from './rain-shelter.mjs';
 
-const RAIN_COUNT = 1500;
+const RAIN_COUNT = 2300;
 const RAIN_RADIUS = 42;   // horizontal half-extent of the streak volume around the camera
 const RAIN_HEIGHT = 26;   // vertical span of the streak volume above the recycle floor
 const RAIN_FALL_SPEED = 24; // m/s
@@ -108,7 +108,7 @@ export function startWeather(ctx) {
 
   // --- rain streaks: instanced, camera-relative, recycled ---------------
   // Narrow streaks keep the street and immediate field of view readable in rain.
-  const streakGeo = new THREE.BoxGeometry(.012, .90, .012);
+  const streakGeo = new THREE.BoxGeometry(.009, .68, .009);
   const streakMat = new THREE.MeshBasicMaterial({
     color: 0xb7c6d6, transparent: true, opacity: 0, depthWrite: false,
   });
@@ -274,7 +274,11 @@ export function startWeather(ctx) {
             offX[i] = (rng() * 2 - 1) * RAIN_RADIUS;
             offZ[i] = (rng() * 2 - 1) * RAIN_RADIUS;
           }
+          offX[i]+=WIND_SLANT*dt;
+          if(offX[i]>RAIN_RADIUS) offX[i]-=RAIN_RADIUS*2;
           _pos.set(camX + offX[i], camY + offY[i], camZ + offZ[i]);
+          const proximity=Math.min(1,(offX[i]*offX[i]+offZ[i]*offZ[i])*.065);
+          _s.set(proximity,proximity*fallVar[i],proximity);
           if (underStoreCover(storefrontShelters,_pos.x,_pos.y-.42,_pos.z)) {
             streaks.setMatrixAt(i,hiddenStreak);
           } else {
@@ -293,10 +297,10 @@ export function startWeather(ctx) {
           runoffTime+=dt;
           for (let i=0; i<runoff.count; i++) {
             const awning=storefrontShelters[Math.floor(i/dropsPerAwning)];
-            const location=(i%dropsPerAwning+.53)/dropsPerAwning-.5;
+            const alongEave=(i%dropsPerAwning+.53)/dropsPerAwning-.5;
             const fall=runoffTime*(1.22+.17*(i%4))+i*.381966;
             const age=fall-Math.floor(fall);
-            const z=awning.z+location*(2*awning.halfWidth-.12);
+            const z=awning.z+alongEave*(2*awning.halfWidth-.12);
             const y=awning.eaveY-.13-(awning.eaveY-.45)*age*age;
             _m.makeTranslation(awning.eaveX-awning.side*(.042+age*.045),y,z);
             runoff.setMatrixAt(i,_m);
@@ -314,7 +318,7 @@ export function startWeather(ctx) {
         const h = 2 * Math.tan(vFov / 2) * VIGNETTE_DIST * 1.04;
         const w = h * (camera.aspect || 1);
         vignette.scale.set(w, h, 1);
-        vignetteMat.opacity = rainAmt * .29 * (1 - .65*cover);
+        vignetteMat.opacity = rainAmt * .16 * (1 - .65*cover);
       } else {
         vignetteMat.opacity = 0;
       }

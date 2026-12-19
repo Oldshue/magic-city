@@ -10,10 +10,17 @@ export function startSteelLife(ctx) {
   const furnaces = (plan.landmarks || []).filter((l) => l.kind === 'furnace');
 
   // --- pulsing furnace glow (cheap: two crossed unlit planes per furnace) --
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=96;
+  const brush=canvas.getContext('2d');
+  const feather=brush.createRadialGradient(48,48,0,48,48,48);
+  feather.addColorStop(0,'white');feather.addColorStop(.45,'rgba(255,255,255,.44)');feather.addColorStop(1,'rgba(255,255,255,0)');
+  brush.fillStyle=feather;brush.fillRect(0,0,96,96);
+  const plume=new THREE.CanvasTexture(canvas);
   const glowSprites = [];
   for (const f of furnaces) {
     const mat = new THREE.MeshBasicMaterial({
-      color: 0xff5a1e, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false,
+      map:plume,blending:THREE.AdditiveBlending,fog:false,color: 0xff6a22, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false,
     });
     const w = Math.max(8, f.footprint[0] * 0.7);
     const h = Math.max(8, f.height * 0.5);
@@ -29,17 +36,17 @@ export function startSteelLife(ctx) {
   }
 
   // --- shared instanced smoke + embers across all furnaces -----------------
-  const PER_FURNACE = 14;
+  const PER_FURNACE = 44;
   const total = Math.max(1, furnaces.length * PER_FURNACE);
   const smokeGeo = new THREE.PlaneGeometry(1, 1);
   const smokeMat = new THREE.MeshBasicMaterial({
-    color: 0x4a463f, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide,
+    map:plume,color: 0x827973, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide,
   });
   const smoke = new THREE.InstancedMesh(smokeGeo, smokeMat, total);
   scene.add(smoke);
 
   const emberGeo = new THREE.SphereGeometry(0.12, 4, 4);
-  const emberMat = new THREE.MeshBasicMaterial({ color: 0xff9c3e, transparent: true, opacity: 0.8 });
+  const emberMat = new THREE.MeshBasicMaterial({ color: 0xffac43, transparent: true, depthWrite:false, blending:THREE.AdditiveBlending, opacity: 0.8 });
   const embers = new THREE.InstancedMesh(emberGeo, emberMat, total);
   scene.add(embers);
 
@@ -115,7 +122,7 @@ export function startSteelLife(ctx) {
         const z = p.origin.position[1] + p.offsetZ + Math.cos(elapsed * 0.4 + p.phase) * p.drift * rise * 4;
         const y = p.origin.height * 0.5 + p.h;
 
-        const smokeScale = p.scale * (0.6 + rise * 0.8);
+        const smokeScale = p.scale * (1.2 + rise * 2.7);
         s.set(smokeScale, smokeScale, 1);
         tmpPos.set(x, y, z);
         m.compose(tmpPos, camQuat, s);

@@ -241,12 +241,12 @@ export function startPedestrians(ctx) {
       if (!circuit) continue;
       const journey=createSidewalkWalker(circuit,speed,start);
       const {x,z}=journey.pose.point;
-      const window=ctx.shopCounters?.find(counter=>counter.kind===shop)?.window;
+      const displayWindow=ctx.shopCounters?.find(counter=>counter.kind===shop)?.displayWindow;
       const shelter=ctx.storefrontShelters?.find(awning=>awning.kind===shop);
       const person={
         id,journey,scale,speed,walkingBlock:true,model,paletteIdx,streetHeight,
         crossingRequest:journey.request, crossingAttention:createCrossingAttention(),
-        visit:window && createWindowVisit(window,circuit.laneX,speed,linger),
+        visit:displayWindow && createWindowVisit(displayWindow,circuit.laneX,speed,linger),
         shelter:shelter && createRainShelter(shelter,circuit.laneX,speed),
         umbrella:umbrella && {color:umbrella,amount:0,threshold:.36+.04*(paletteIdx%3)},
         sidestep:0,bob:rand()*Math.PI*2,hatStyle:model==='shopkeeper' ? 1 : 0,

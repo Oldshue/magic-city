@@ -166,12 +166,12 @@ export function addStreetSurfaces(scene, segments, materials) {
   }
 }
 
-export function addPavementApron(parent, segments, material, {minX, maxX, minZ, maxZ}) {
+export function addPavementApron(container, segments, material, {minX, maxX, minZ, maxZ}) {
   const rectangle = [[minX, minZ], [maxX, minZ], [maxX, maxZ], [minX, maxZ]];
   const rings = clipPavement(rectangle, segments);
   const apron = meshForRings(rings, SIDEWALK_HEIGHT, material, true);
   apron.name = 'Pavement apron';
-  parent.add(apron);
+  container.add(apron);
 }
 
 
@@ -196,12 +196,12 @@ export function createStreetContact(scene, radius, halfTread = 0) {
   const surfaces = [];
   const vertex = new THREE.Vector3();
   scene.traverse(mesh => {
-    const top = mesh.userData.streetTop;
-    if (!top) return;
+    const pavement = mesh.userData.streetTop;
+    if (!pavement) return;
     mesh.updateWorldMatrix(true, false);
-    for (const ring of top.rings) {
+    for (const ring of pavement.rings) {
       const world = ring.map(([x, z]) => {
-        vertex.set(x, top.height, z).applyMatrix4(mesh.matrixWorld);
+        vertex.set(x, pavement.height, z).applyMatrix4(mesh.matrixWorld);
         return [vertex.x, vertex.z];
       });
       const edges = world.map(([ex, ez], i) => {

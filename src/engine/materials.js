@@ -66,6 +66,7 @@
  */
 import * as THREE from '../../vendor/three.module.min.js';
 
+import {addGrain} from './surface-grain.js';
 const std = (opts) => new THREE.MeshStandardMaterial(opts);
 const basic = (opts) => new THREE.MeshBasicMaterial(opts);
 
@@ -519,6 +520,17 @@ function applyWorldMapping(material, opts) {
     const fHelpers = '\nvarying vec3 mcWorldPos;\nvarying vec3 mcWorldNormal;\nvec2 mcBoxUv(vec3 p, vec3 n) {\n  vec3 an = abs(n);\n  if (an.x >= an.y && an.x >= an.z) return p.zy;\n  else if (an.y >= an.x && an.y >= an.z) return p.xz;\n  else return p.xy;\n}\n';
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>' + fHelpers);
     const scaleStr = scale.toFixed(5);
+    // r168 computes perturbations in normal_fragment_maps. Feed the projected
+    // surface coordinates to its derivative-based tangent frame as well.
+    if(material.normalMap){
+      shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',
+        `vec2 grainUv=mcBoxUv(mcWorldPos,mcWorldNormal)*${scaleStr};\n`+
+        THREE.ShaderChunk.normal_fragment_begin.replaceAll('vNormalMapUv','grainUv'))
+        .replace('#include <normal_fragment_maps>',THREE.ShaderChunk.normal_fragment_maps.replaceAll('vNormalMapUv','grainUv')+`
+          float reliefHeight=texture2D(bumpMap,grainUv).r;
+          normal=perturbNormalArb(-vViewPosition,normal,vec2(dFdx(reliefHeight),dFdy(reliefHeight))*bumpScale*.015,faceDirection);
+        `);
+    }
     if (shader.fragmentShader.indexOf('#include <map_fragment>') !== -1) {
       shader.fragmentShader = shader.fragmentShader.replace('#include <map_fragment>',
         '\n#ifdef USE_MAP\n  vec4 mcSampled = texture2D(map, mcBoxUv(mcWorldPos, mcWorldNormal) * ' + scaleStr + ');\n  diffuseColor *= mcSampled;\n#endif\n');
@@ -580,6 +592,10 @@ export const materials = {
 // reads at close range without an obvious repeat.
 // glassDay/glassNight: pane ~=1.4m square, 6x6 atlas -> tile 8.4m -> scale
 // = 1/8.4 = 0.119.
+addGrain(materials.limestone,'limestone',.52);
+addGrain(materials.brick,'brick',.82);
+addGrain(materials.asphalt,'asphalt',.46);
+addGrain(materials.bronze,'bronze',.42);
 applyWorldMapping(materials.limestone, { scale: 0.2778 });
 applyWorldMapping(materials.brick, { scale: 0.4 });
 applyWorldMapping(materials.terracotta, { scale: 0.55 });

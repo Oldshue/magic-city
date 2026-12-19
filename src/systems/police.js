@@ -1,3 +1,4 @@
+import {createScatter} from '../engine/light-scatter.js';
 import { createStreetPressure, hasStreetSight } from '../gameplay/street-pressure.mjs';
 
 const BEATS = [
@@ -12,6 +13,34 @@ const PURSUIT_SPEED = 8.4;
 /** Patrols extend the existing instanced character declarations and named modal blockers. */
 export function startPolice(ctx) {
   const pressure = createStreetPressure();
+  const fx=createScatter(ctx.scene,12,'Patrol beacon sweep');
+  const spot=new ctx.THREE.SpotLight(0xffebbe,0,30,.22,.42,1.6);
+  spot.name='Patrol searchlight';
+  ctx.scene.add(spot,spot.target);
+  let sweep=0;
+  function updateSearchlight(dt,boxes){
+    sweep+=dt;
+    spot.intensity=0;
+    let closest=Infinity;
+    for(const actor of actors){
+      if(!actor.alerted)continue;
+      const [x,z]=actor.position;
+      const distance=Math.hypot(x-seenX,z-seenZ);
+      const angle=Math.atan2(seenX-x,seenZ-z)+Math.sin(sweep*3.8)*(snapshot.phase==='searching'?.91:.16);
+      let reach=Math.min(24,Math.max(4,distance));
+      const s=Math.sin(angle),c=Math.cos(angle);
+      while(reach>1 && !hasStreetSight(x,z,x+s*reach,z+c*reach,boxes))reach-=1;
+      const pulse=.48+.42*Math.cos(7*sweep);
+      fx.glow(x,1.42,z,2.6,2.6,1,.08,.025,pulse);
+      fx.beam(x,1.42,z,Math.sin(7*sweep)*5,-1.26,Math.cos(7*sweep)*5,.11,1.3,1,.09,.015,.26);
+      fx.beam(x,1.29,z,s*reach,-1.1,c*reach,.13,.36*reach,1,.88,.63,.31);
+      if(distance<closest){
+        closest=distance;spot.position.set(x,1.29,z);spot.target.position.set(x+s*reach,.19,z+c*reach);
+        spot.distance=reach+.5;spot.intensity=410;
+      }
+    }
+    fx.commit();
+  }
   const snapshot = {}, vehicle = {}, input = {};
   const actors = BEATS.map(beat => ({
     id: beat.id, name: beat.name, route: beat.route, routeIndex: 1,
@@ -70,6 +99,7 @@ export function startPolice(ctx) {
     dialog.hidden = false; hud.hidden = true; releaseButton.focus();
   }
   function detain() {
+    spot.intensity=0;fx.commit();
     ctx.driving.park(); ctx.driving.getState(vehicle);
     showDialog('An hour at the precinct', snapshot.reason,
       'They take your statement and search your pockets. Your notebook survives. You leave with a warning and a city that remembers your face.', true);
@@ -139,8 +169,9 @@ export function startPolice(ctx) {
           if (moveActor(actor, target[0], target[1], PATROL_SPEED, dt, boxes)) actor.routeIndex = (actor.routeIndex + 1) % actor.route.length;
         }
       }
+      updateSearchlight(dt,boxes);
       if (!snapshot.heat && !hud.hidden) hud.hidden = true;
-      if (elapsed < nextHud) return; nextHud = elapsed + .15;
+      if (sweep < nextHud) return; nextHud = sweep + .15;
       hud.hidden = !snapshot.heat;
       if (snapshot.heat) {
         status.textContent = snapshot.phase === 'searching' ? 'Lose the tail' : snapshot.heat === 2 ? '★★ Police pursuit' : '★ Patrol alerted';

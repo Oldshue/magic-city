@@ -12,8 +12,8 @@ export function loft(rings) {
   const positions = [];
   const indices = [];
   const stride = PROFILE.length;
-  for (const [z, width, bottom, top] of rings) {
-    for (const [x, y] of PROFILE) positions.push(x * width, bottom + (top - bottom) * y, z);
+  for (const [z, width, bottom, upperY] of rings) {
+    for (const [x, y] of PROFILE) positions.push(x * width, bottom + (upperY - bottom) * y, z);
   }
   for (let ring = 0; ring < rings.length - 1; ring++) {
     for (let i = 0; i < stride; i++) {
@@ -63,13 +63,13 @@ export function pane(target, trim, corners, rim = .026) {
   }
 }
 
-export function batch(parent, pieces, material, castsShadow = true) {
+export function batch(container, pieces, material, castsShadow = true) {
   if (!pieces.length) return;
   const mesh = new THREE.Mesh(mergeGeometries(pieces), material);
   for (const geometry of pieces) geometry.dispose();
   mesh.castShadow = castsShadow;
   mesh.receiveShadow = true;
-  parent.add(mesh);
+  container.add(mesh);
 }
 
 let clothGrain;
@@ -98,7 +98,7 @@ export function seatFabric(color = 0x846953) {
 }
 
 export function headlightBeam(chassis, x, y, z) {
-  const light = new THREE.SpotLight(0xffddb0, 0, 38, Math.PI / 7.5, 0.49, 1.7);
+  const light = new THREE.SpotLight(0xffe0ae, 0, 43, Math.PI / 10, 0.34, 1.7);
   light.position.set(x,y,z);
   const aim = new THREE.Object3D();
   aim.position.set(x,.12,14);

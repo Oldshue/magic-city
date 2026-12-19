@@ -30,6 +30,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { createRenderer, createVignette } from './engine/renderer.js';
 import { createControls, EYE_HEIGHT } from './engine/controls.js';
+import {createStreetAir} from './engine/light-scatter.js';
 import { createSky } from './engine/sky.js';
 import { createStreetReflection } from './engine/street-reflections.js';
 import { createWetStreet } from './engine/wet-street.js';
@@ -287,7 +288,7 @@ async function boot() {
   });
 
   // --- Recycle the streetlamp point lights around the player.
-  deco.initLampPool(scene);
+  const updateAir=createStreetAir(scene,deco.initLampPool(scene),sky);
 
   // --- Systems & narrative (optional modules) --------------------------
   // Narrative declares stationary characters before the existing instanced crowd is built.
@@ -386,6 +387,7 @@ async function boot() {
     deco.setLampsNight(nightGlow);
     deco.updateLampPool(camera.position, nightGlow);
     if (systemsUpdate) systemsUpdate(dt, elapsed);
+    updateAir(dt,camera.position,weatherSystem?.rainfall ?? 0,nightGlow);
     wetStreet.capture(scene, camera, weatherSystem?.wetness ?? 0, weatherSystem?.rainfall ?? 0, dt);
     renderer.render(scene, camera);
     worldDrawCalls = renderer.info.render.calls;
