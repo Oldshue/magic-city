@@ -58,7 +58,7 @@ export function streetlamp() {
 }
 
 export function setLampsNight(nightFactor) {
-  lampGlobeMaterial.color.copy(globeDay).lerp(globeNight, nightFactor);
+  lampGlobeMaterial.color.copy(globeDay).lerp(globeNight, nightFactor).multiplyScalar(1+1.85*nightFactor);
 }
 
 const LAMP_POOL_SIZE = 12;

@@ -14,13 +14,17 @@ export function stepWalk(state,speed,dt) {
   return state;
 }
 export function createChaseMotion() {
-  return {yaw:0,velocity:0,bank:0,impulse:0,age:0,shake:0,fov:70};
+  return {yaw:0,velocity:0,bank:0,impulse:0,age:0,shake:0,fov:70,lead:0,boom:0};
 }
 export function kickCamera(state,amplitude) {
   state.impulse=Math.min(.16,Math.max(state.impulse,amplitude));
   state.age=0;
 }
-export function stepChase(state,heading,speed,turn,dt) {
+export function stepChase(state,heading,speed,turn,dt,slip=0) {
+  const pace=unit(Math.abs(speed)/18);
+  const lead=Math.max(-1.55,Math.min(1.55,turn*speed*.105+slip*.12));
+  state.lead=damp(state.lead,lead,8,dt);
+  state.boom=damp(state.boom,pace*(1.05+.48*unit(Math.abs(slip)/4)),5.2,dt);
   // Exact critically damped angular spring, taking the short arc across north.
   const delta=state.yaw-heading;
   const error=Math.atan2(Math.sin(delta),Math.cos(delta));

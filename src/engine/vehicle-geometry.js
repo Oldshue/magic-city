@@ -98,10 +98,10 @@ export function seatFabric(color = 0x846953) {
 }
 
 export function headlightBeam(chassis, x, y, z) {
-  const light = new THREE.SpotLight(0xffe0ae, 0, 43, Math.PI / 10, 0.34, 1.7);
+  const light = new THREE.SpotLight(0xffe4bd, 0, 39, .205, .46, 1.7);
   light.position.set(x,y,z);
   const aim = new THREE.Object3D();
-  aim.position.set(x,.12,14);
+  aim.position.set(x*1.52,.04,12.6);
   light.target = aim;
   chassis.add(light,aim);
   return light;

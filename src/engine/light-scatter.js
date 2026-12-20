@@ -21,6 +21,7 @@ export function createScatter(scene, capacity, name) {
       varying vec4 lightColor;
       varying vec2 mark;
       varying float beam;
+      varying float ribbonWidth;
       void main(){
         vec3 a=(viewMatrix*vec4(sourcePoint.xyz,1.)).xyz;
         vec3 b=(viewMatrix*vec4(endPoint.xyz,1.)).xyz;
@@ -28,23 +29,34 @@ export function createScatter(scene, capacity, name) {
         beam=step(.001,length(b-a));
         float t=position.y+.5;
         vec3 p=mix(a,b,t);
+        // Interpolate physical offsets across both triangles of a tapered beam.
+        // Normalizing at the vertices pulls the bright core toward one edge.
+        ribbonWidth=beam>.5 ? mix(sourcePoint.w,endPoint.w,t) : 1.;
+        mark.x*=ribbonWidth;
         if(beam>.5){
-          vec2 axis=b.xy-a.xy;
-          vec2 across=vec2(axis.y,-axis.x)/max(.001,length(axis));
+          // Find the beam axis after perspective division so a vertical lamp
+          // stays centred over its pool even at the edge of a wide lens.
+          vec2 axis=b.xy*max(.01,-a.z)-a.xy*max(.01,-b.z);
+          vec2 across=length(axis)>.0001 ? normalize(vec2(axis.y,-axis.x)) : vec2(1.,0.);
           p.xy+=across*position.x*mix(sourcePoint.w,endPoint.w,t);
         }else p.xy+=position.xy*vec2(sourcePoint.w,endPoint.w);
         lightColor=tint;
-        lightColor.a*=smoothstep(.3,2.,-p.z)*(1.-smoothstep(65.,115.,-p.z));
+        float nearFade=beam<.5 && sourcePoint.w>12. ? smoothstep(4.,17.,-p.z) : smoothstep(.3,2.,-p.z);
+        lightColor.a*=nearFade*(1.-smoothstep(65.,115.,-p.z));
         gl_Position=projectionMatrix*vec4(p,1.);
       }`,
     fragmentShader:`
       varying vec4 lightColor;
       varying vec2 mark;
       varying float beam;
+      varying float ribbonWidth;
       void main(){
         float t=mark.y*.5+.5;
         float halo=pow(max(0.,1.-length(mark)),2.6);
-        float cone=pow(max(0.,1.-mark.x*mark.x),2.5)*smoothstep(0.,.08,t)*pow(1.-t,1.45);
+        float lateral=mark.x/max(.001,ribbonWidth);
+        float radius=max(0.,1.-lateral*lateral);
+        float cone=radius*radius*smoothstep(0.,.055,t)*pow(max(0.,1.-t),.82);
+        cone+=.14*radius*smoothstep(.05,.38,t)*(1.-smoothstep(.72,1.,t));
         gl_FragColor=vec4(lightColor.rgb,lightColor.a*mix(halo,cone,beam));
       }`,
   });
@@ -89,7 +101,12 @@ export function createStreetAir(scene,lamps,sky){
       if(power<.015)continue;
       const street=y>4.1;
       fx.glow(x,y,z,street?4.8:5.4,street?4.8:2.7,1,.67,.32,power*(.36+.35*rain));
-      if(street)fx.beam(x,y,z,0,-y,0,.35,5.8,1,.68,.34,power*(.085+.20*rain));
+      if(street){
+        const mist=power*(.045+.10*night+.19*rain);
+        fx.beam(x,y,z,0,.12-y,0,.42,6.2,1,.54,.19,mist);
+        fx.beam(x,y,z,0,.14-y,0,.22,3.1,1,.72,.34,mist*.42);
+        fx.glow(x,.33,z,5.4,1.05,1,.52,.18,mist*.32);
+      }
     }
     // Break up the low sun at the gaps between blocks. The world grid keeps
     // both the shafts and the suspended dust stable as the player moves.

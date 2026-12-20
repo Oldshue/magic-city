@@ -49,6 +49,31 @@ const PALETTE = [
 ];
 
 const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.03 });
+// Project masonry in metres across the merged lots. Filter the joints at distance.
+bodyMat.onBeforeCompile = shader => {
+  shader.vertexShader = 'varying vec3 lotPoint; varying vec3 lotNormal;\n'+shader.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    lotPoint=position; lotNormal=normal;`);
+  shader.fragmentShader = `varying vec3 lotPoint; varying vec3 lotNormal;
+    float lotNoise(vec2 p){
+      vec3 s=fract(p.xyx*vec3(.1031,.11369,.13787));
+      s+=dot(s,s.yzx+19.19);
+      return fract((s.x+s.y)*s.z);
+    }\n`+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+    vec2 face=vec2(abs(lotNormal.x)>.5?lotPoint.z:lotPoint.x,lotPoint.y);
+    vec2 brick=face/vec2(.34,.135);
+    vec2 footprint=fwidth(brick);
+    brick.x+=.5*mod(floor(brick.y),2.);
+    vec2 edge=.5-abs(fract(brick)-.5);
+    vec2 solid=smoothstep(vec2(.012,.028),vec2(.044,.083)+footprint*.4,edge);
+    float detail=1.-smoothstep(.32,1.3,footprint.y);
+    float tone=lotNoise(floor(brick));
+    float wash=lotNoise(floor(face*vec2(1.7,.35)));
+    float soot=(1.-smoothstep(.15,3.7,face.y))*.28;
+    vec3 stone=diffuseColor.rgb*vec3(.92,.91,.97)*(.84+.19*wash-soot);
+    stone*=1.+(tone-.5)*.42*detail;
+    diffuseColor.rgb=mix(stone,vec3(.24,.21,.18),.54*detail*(1.-solid.x*solid.y));`);
+};
+bodyMat.customProgramCacheKey=()=> 'weathered-lot-masonry-v2';
 const roofColoredMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.05 });
 const dirtMat = new THREE.MeshStandardMaterial({ color: 0x3c342a, roughness: 1.0, metalness: 0.0 });
 const GHOST_DARK = new THREE.Color(0x1c1712);

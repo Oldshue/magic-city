@@ -229,7 +229,7 @@ function makeAsphaltTextures(size = 512) {
   const rng = rand(4004);
   const color = makeCanvas(size), bump = makeCanvas(size);
   const cx = color.getContext('2d'), bx = bump.getContext('2d');
-  cx.fillStyle = '#3a3834'; cx.fillRect(0, 0, size, size);
+  cx.fillStyle = '#383b40'; cx.fillRect(0, 0, size, size);
   bx.fillStyle = '#777777'; bx.fillRect(0, 0, size, size);
   // Broad, soft mineral variation survives mipmapping at driving distance.
   for (let i = 0; i < 85; i++) {
@@ -251,19 +251,26 @@ function makeAsphaltTextures(size = 512) {
   }
   // Faded wheel paths: irregular translucent strokes, not hard bands.
   cx.lineCap = 'round';
-  for (const cy of [size * 0.32, size * 0.68]) {
-    cx.strokeStyle = 'rgba(16,17,17,0.12)'; cx.lineWidth = size * 0.055;
-    cx.beginPath(); cx.moveTo(-20, cy); cx.bezierCurveTo(size*.25,cy+5,size*.7,cy-7,size+20,cy+3); cx.stroke();
+  for (const lane of [.25,.75]) for(const side of [-1,1]) {
+    const centre=size*lane+side*size*.098;
+    for(let j=0;j<22;j++){
+      const x=centre+(rng()-.5)*size*.047;
+      cx.strokeStyle='rgba(148,148,139,.036)';
+      cx.lineWidth=2+rng()*6;
+      cx.beginPath();cx.moveTo(x,-3);cx.bezierCurveTo(x+3,size*.28,x-4,size*.67,x,size+3);cx.stroke();
+    }
   }
   // Period utility cuts and tar repairs with softened, worn edges.
   for (let i = 0; i < 8; i++) {
     const x = rng() * size, y = rng() * size;
     const w = size * (0.045 + rng() * 0.15), h = size * (0.018 + rng() * 0.05);
     cx.save(); cx.translate(x, y); cx.rotate((rng() - .5) * .35);
-    cx.fillStyle = 'rgba(20,21,20,0.22)'; cx.fillRect(-w/2,-h/2,w,h);
-    cx.strokeStyle = 'rgba(105,92,70,0.14)'; cx.lineWidth = 2; cx.strokeRect(-w/2,-h/2,w,h);
-    bx.fillStyle = 'rgba(56,56,56,0.38)'; bx.fillRect(-w/2,-h/2,w,h);
-    cx.restore();
+    bx.save(); bx.setTransform(cx.getTransform());
+    cx.fillStyle = 'rgba(27,29,31,.38)'; cx.fillRect(-w/2,-h/2,w,h);
+    cx.strokeStyle = 'rgba(13,14,16,.63)'; cx.lineWidth = 1.7; cx.strokeRect(-w/2,-h/2,w,h);
+    bx.fillStyle = 'rgba(56,56,56,.38)'; bx.fillRect(-w/2,-h/2,w,h);
+    bx.strokeStyle='#454545';bx.lineWidth=1.7;bx.strokeRect(-w/2,-h/2,w,h);
+    bx.restore();cx.restore();
   }
   // Fine branching cracks are sparse and low contrast, visible mainly in
   // the near field where they help establish scale.
@@ -516,7 +523,16 @@ function applyWorldMapping(material, opts) {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>' + vHelpers)
       .replace('#include <begin_vertex>',
-        '#include <begin_vertex>\nmcWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nmcWorldNormal = normalize(mat3(modelMatrix) * objectNormal);');
+        `#include <begin_vertex>
+        vec4 mcVertex = vec4(transformed,1.);
+        vec3 mcAxis = objectNormal;
+        #ifdef USE_INSTANCING
+          mcVertex = instanceMatrix * mcVertex;
+          mat3 mcBasis = mat3(instanceMatrix);
+          mcAxis = mcBasis * (mcAxis / max(vec3(.000001),vec3(dot(mcBasis[0],mcBasis[0]),dot(mcBasis[1],mcBasis[1]),dot(mcBasis[2],mcBasis[2]))));
+        #endif
+        mcWorldPos = (modelMatrix * mcVertex).xyz;
+        mcWorldNormal = normalize(mat3(modelMatrix) * mcAxis);`);
     const fHelpers = '\nvarying vec3 mcWorldPos;\nvarying vec3 mcWorldNormal;\nvec2 mcBoxUv(vec3 p, vec3 n) {\n  vec3 an = abs(n);\n  if (an.x >= an.y && an.x >= an.z) return p.zy;\n  else if (an.y >= an.x && an.y >= an.z) return p.xz;\n  else return p.xy;\n}\n';
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>' + fHelpers);
     const scaleStr = scale.toFixed(5);

@@ -428,7 +428,8 @@ export function startTraffic(ctx) {
             const x=ox+fwdX*reach+latX*offset*side,z=oz+fwdZ*reach+latZ*offset*side;
             const y=detailed?.8:1;
             beams.glow(x,y,z,1.6,1.45,1,.8,.48,.82);
-            beams.beam(x,y,z,fwdX*11,-.78,fwdZ*11,.24,3.6,1,.77,.45,.12+.19*rain);
+            const darkness=phase<.29 || phase>.69 ? 1 : .18;
+            beams.beam(x,y,z,fwdX*11,-.78,fwdZ*11,.21,2.9,1,.77,.45,darkness*(.095+.17*rain));
           }
         }
         if (detailed) {

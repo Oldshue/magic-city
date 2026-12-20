@@ -53,9 +53,11 @@ export function streetcarTrackChunks(lines,maxLength=6){
 function pavingTexture(size=128){
   const data=new Uint8Array(size*size*4);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){
-    const mortar=x%32<2||y%16<2;
+    const row=Math.floor(y/16), u=(x+(row%2)*16)%128;
+    const joint=Math.min(u%32,31-u%32,y%16,15-y%16);
+    const stone=(Math.floor(u/32)*37+row*23+row*row*3)%25;
     const noise=((x*17+y*29+x*y*3)%19)-9;
-    const base=mortar?35:61+noise;
+    const base=joint===0?40:joint===1?67+noise:78+stone+noise;
     const o=(y*size+x)*4;
     data[o]=base+8;data[o+1]=base;data[o+2]=base-7;data[o+3]=255;
   }
@@ -63,6 +65,10 @@ function pavingTexture(size=128){
   texture.colorSpace=THREE.SRGBColorSpace;
   texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
   texture.repeat.set(1,3);
+  texture.generateMipmaps=true;
+  texture.minFilter=THREE.LinearMipmapLinearFilter;
+  texture.magFilter=THREE.LinearFilter;
+  texture.anisotropy=4;
   texture.needsUpdate=true;
   return texture;
 }
@@ -103,7 +109,8 @@ export function addStreetDetails(scene,plan){
       rails.push(placedBox(.072,.006,chunk.length+.06,x,ROAD_HEIGHT+.007,z,chunk.heading));
     }
   }
-  const bedMat=new THREE.MeshStandardMaterial({color:0xffffff,map:pavingTexture(),roughness:.94,metalness:0});
+  const cobbles=pavingTexture();
+  const bedMat=new THREE.MeshStandardMaterial({color:0xffffff,map:cobbles,bumpMap:cobbles,bumpScale:.017,roughness:.78,metalness:0});
   const grooveMat=new THREE.MeshStandardMaterial({color:0x171614,roughness:.96,metalness:.02});
   const railMat=new THREE.MeshStandardMaterial({color:0xb9b3a8,roughness:.3,metalness:.72});
   const meshes=[

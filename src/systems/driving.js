@@ -239,8 +239,8 @@ export function startDriving(ctx) {
   const doorSweepPoint = new THREE.Vector3();
   const chase=createChaseMotion();
   const motorFx=createScatter(scene,48,'Driving beams, brake flare and tyre mist');
-  const bulb=new THREE.Vector3();
-  let motorTime=0;
+  const bulb=new THREE.Vector3(), beamAxis=new THREE.Vector3();
+  let motorTime=0,roadWetness=0;
   function renderMotor(car,dt,rain){
     motorTime+=dt;
     const s=Math.sin(car.heading),c=Math.cos(car.heading),cfg=car.configuration;
@@ -248,17 +248,21 @@ export function startDriving(ctx) {
       if(!light.intensity)continue;
       light.getWorldPosition(bulb);
       motorFx.glow(bulb.x,bulb.y,bulb.z,1.3,1.3,1,.82,.53,.75);
-      motorFx.beam(bulb.x,bulb.y,bulb.z,15*s,-.87,15*c,.23,4.6,1,.81,.57,.11+.22*rain);
+      light.target.getWorldPosition(beamAxis).sub(bulb);
+      motorFx.beam(bulb.x,bulb.y,bulb.z,beamAxis.x,beamAxis.y,beamAxis.z,.23,3.5,1,.81,.57,.075+.22*rain);
+      motorFx.beam(bulb.x,bulb.y,bulb.z,beamAxis.x,beamAxis.y,beamAxis.z,.13,1.18,1,.91,.73,.12+.19*rain);
     }
     for(let side=-1;side<=1;side+=2){
       const lateral=side*cfg.halfTrack;
       const x=car.x+c*lateral,z=car.z-s*lateral;
-      if(car.braking)motorFx.glow(x-c*lateral*.26-s*cfg.halfLength,.71,z+s*lateral*.26-c*cfg.halfLength,1.35,1.05,1,.09,.018,.84);
+      if(car.braking)motorFx.glow(x-c*lateral*.26-s*cfg.halfLength,.71,z+s*lateral*.26-c*cfg.halfLength,1.65,1.24,2.4,.028,.009,.85);
       const slip=Math.min(1,Math.abs(car.slip)/2.4);
       for(let i=0;i<10;i++){
         const a=(motorTime*1.7+i*.1)%1;
         const back=cfg.rearAxleZ-a*Math.abs(car.speed)*.42;
-        motorFx.glow(x+s*back+c*side*a*.48,.16+a*.59,z+c*back-s*side*a*.48,.22+a*1.4,.25+a,.75,.76,.79,slip*(1-a)*.26);
+        const spread=side*a*(.38+.21*Math.sin(i*4.7+side));
+        const width=.46+a*1.94;
+        motorFx.glow(x+s*back+c*spread,.16+a*(.45+.12*Math.sin(i*2.1)),z+c*back-s*spread,width,.36+a*1.08,.72,.76,.82,slip*(1-a)*(.105+.055*rain));
       }
     }
     for(let i=0;i<8;i++){
@@ -312,7 +316,8 @@ export function startDriving(ctx) {
     activeCar = car;
     driveKeys.Space=false;
     car.drift=car.slip=car.turnRate=0;
-    chase.impulse=chase.bank=chase.velocity=chase.shake=0;
+    chase.impulse=chase.bank=chase.velocity=chase.shake=chase.lead=chase.boom=0;
+    cabinView=false;
     chase.yaw=car.heading;
     car.speed = 0; car.vx = 0; car.vz = 0; car.crossingYield = false;
     controls.setEnabled(false);
@@ -449,7 +454,8 @@ export function startDriving(ctx) {
   }
 
   function positionAccessCamera(car,t) {
-    const shotSide = access.motion.side * 3.72, shotRear = -2.58;
+    // Keep the boarding shot inside the curbside lamp line.
+    const shotSide = access.motion.side * 3.05, shotRear = -3.32;
     const [x,z] = carWorldPoint(car.x,car.z,car.heading,shotSide,shotRear);
     const [tx,tz] = carWorldPoint(car.x,car.z,car.heading, access.motion.side * .84, -.31);
     const rideHeight = car.ride.heave.value;
@@ -663,7 +669,7 @@ export function startDriving(ctx) {
     const startSpeed = car.speed;
     const startHeading = car.heading;
     const config = car.configuration;
-    stepSedanControls(car, throttle, steer, exitRequested, dt, !!driveKeys.Space && !exitRequested);
+    stepSedanControls(car, throttle, steer, exitRequested, dt, !!driveKeys.Space && !exitRequested,roadWetness);
     const direction=Math.sign(car.speed || startSpeed || throttle);
     if (direction) {
       const room=pedestrianBrakeRoom(pedestrians,car.x,car.z,car.heading,direction,startSpeed,config);
@@ -742,7 +748,7 @@ export function startDriving(ctx) {
       car.braking=true;
       if (!wasYielding && speedBefore>2) playVehicleSound('brake');
     }
-    car.stopLightMat.emissiveIntensity=car.braking ? 5.4 : car.spotLights[0]?.intensity ? .86 : 0;
+    car.stopLightMat.emissiveIntensity=car.braking ? 7.6 : car.spotLights[0]?.intensity ? .86 : 0;
     car.group.userData.crossingYield=car.crossingYield;
     car.group.userData.speed=car.speed;
     car.group.userData.slip=car.slip;
@@ -758,9 +764,9 @@ export function startDriving(ctx) {
 
   function setChaseView(car,yaw=car.heading) {
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
-    const distance = CHASE_DIST + car.configuration.halfLength - LARGE_SEDAN.halfLength + Math.min(1.1, Math.abs(car.speed) * 0.05);
+    const distance = CHASE_DIST + car.configuration.halfLength - LARGE_SEDAN.halfLength + chase.boom;
     const lift = car.ride.heave.value * 0.85;
-    const lookIntoTurn = Math.sin(car.steeringAngle) * Math.min(2.4, Math.abs(car.speed) * 0.3);
+    const lookIntoTurn = chase.lead + Math.sin(car.steeringAngle) * Math.min(1.8, Math.abs(car.speed) * .24);
     chasePosition.set(car.x - fx * distance, CHASE_HEIGHT + lift, car.z - fz * distance);
     chaseTarget.set(car.x + fx * 2.4 + fz * lookIntoTurn, 1.12 + lift, car.z + fz * 2.4 - fx * lookIntoTurn);
   }
@@ -790,7 +796,9 @@ export function startDriving(ctx) {
       chase.velocity=0;
       chase.fov=camera.fov;
     }
-    stepChase(chase,car.heading,car.speed,car.turnRate ?? 0,dt);
+    stepChase(chase,car.heading,car.speed,car.turnRate ?? 0,dt,car.slip);
+    car.group.userData.chaseLead=chase.lead;
+    car.group.userData.chaseBoom=chase.boom;
     applyLens(camera,chase.fov);
     setChaseView(car,chase.yaw);
     const follow = -Math.expm1(-dt * 14);
@@ -887,7 +895,8 @@ export function startDriving(ctx) {
   });
 
   return {
-    update(dt, elapsed, rainfall = 0) {
+    update(dt, elapsed, rainfall = 0, wetness = rainfall) {
+      roadWetness=wetness;
       const inputBlocked = ctx.controls.isInputBlocked();
       for (const car of cars) {
         const occupied = car === activeCar && isDriving && !access;

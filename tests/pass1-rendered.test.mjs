@@ -67,8 +67,24 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
     await start();
     report.canvas=await page.evaluate(()=>[document.gameCanvas.width,document.gameCanvas.height,!!document.gameCanvas.getContext('webgl2')]);
     assert.deepEqual(report.canvas,[1920,1080,true]);
+    report.film=await page.evaluate(()=>document.gameCanvas.dataset.film);
+    const verifyWorld=async name=>{
+      const stats=await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
+        const canvas=document.gameCanvas, sample=document.createElement('canvas');
+        sample.width=96;sample.height=54;
+        const ctx=sample.getContext('2d');ctx.drawImage(canvas,0,0,96,54);
+        const data=ctx.getImageData(0,0,96,54).data;
+        let lit=0,peak=0,total=0;
+        for(let i=0;i<data.length;i+=4){const value=Math.max(data[i],data[i+1],data[i+2]);if(value>30)lit++;peak=Math.max(peak,value);total+=value;}
+        resolve({lit,peak,mean:total/(96*54)});
+      })));
+      (report.worldPixels??={})[name]=stats;
+      await page.screenshot({path:out+'/'+name+'-film.png'});
+      assert.ok(stats.lit>100 && stats.peak>80,'Blank WebGL scene '+name+' '+JSON.stringify(stats));
+    };
     await page.evaluate(()=>{document.world.setPhase(.48);document.world.setWeather('clear');document.world.setSpawn(0,58,0);});
     await page.waitForTimeout(600);
+    await verifyWorld('daylight');
     await key.down('ArrowUp');report.walk=await sample(1900);await key.up('ArrowUp');
     await key.down('Shift');await key.down('w');report.run=await sample(900);await key.up('w');await key.up('Shift');
     assert.ok(report.walk.metres>3&&report.walk.bobRange>.02&&report.run.peakFov>report.walk.peakFov);
@@ -106,7 +122,10 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
     await key.press('c');await page.waitForTimeout(250);
     report.cabinY=await page.evaluate(()=>document.world.camera.position.y);await key.press('c');await page.waitForTimeout(450);
     report.chaseY=await page.evaluate(()=>document.world.camera.position.y);assert.ok(report.chaseY>report.cabinY+.3);
+    await verifyWorld('rainy-chase');
     await key.down('w');report.drive=await sample(2400);
+    assert.ok(report.drive.speed>3,'Moving chase capture requires actual driving');
+    await page.screenshot({path:out+'/moving-night-rain.png'});
     await page.waitForFunction(()=>document.world.getStreetPressure().heat>0);
     await key.down('Space');await key.down('a');await page.waitForTimeout(280);
     report.slide=await page.evaluate(()=>{
@@ -114,7 +133,7 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
       scene.traverse(o=>{if(Math.abs(o.userData.slip)>0)car=o;if(o.isSpotLight&&o.visible&&o.intensity>500)lights++;});
       car?.traverse(o=>{brake=Math.max(brake,o.material?.emissiveIntensity||0);});
       const spot=scene.getObjectByName('Patrol searchlight');
-      return {slip:car?.userData.slip,roll:car?.userData.roll,pitch:car?.userData.pitch,bank:Math.atan2(camera.matrixWorld.elements[1],camera.matrixWorld.elements[5]),lights,brake,heat:getStreetPressure().heat,spot:spot?.intensity,target:spot?.target.position.toArray(),sweep:scene.getObjectByName('Patrol beacon sweep')?.visible};
+      return {lead:car?.userData.chaseLead,boom:car?.userData.chaseBoom,slip:car?.userData.slip,roll:car?.userData.roll,pitch:car?.userData.pitch,bank:Math.atan2(camera.matrixWorld.elements[1],camera.matrixWorld.elements[5]),lights,brake,heat:getStreetPressure().heat,spot:spot?.intensity,target:spot?.target.position.toArray(),sweep:scene.getObjectByName('Patrol beacon sweep')?.visible};
     });
     await key.up('a');await key.up('Space');await key.up('w');
     await page.waitForTimeout(120);
@@ -122,6 +141,7 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
     report.targetAfter=await page.evaluate(()=>document.world.scene.getObjectByName('Patrol searchlight').target.position.toArray());
     assert.ok(report.drive.metres>3&&Math.abs(report.slide.slip)>.1&&report.slide.brake>=5&&report.slide.lights>=2&&report.slide.spot>0&&report.slide.sweep);
     assert.notDeepEqual(report.targetAfter,report.slide.target);
+    assert.ok(report.slide.boom>.1 && Math.abs(report.slide.lead)>.001,'Active chase must respond to speed and turn');
     assert.ok(Math.abs(report.slide.bank)>.001 && Math.abs(report.slide.bank)<.1);
     assert.ok(Math.abs(report.slide.roll)>.001 && Math.abs(report.slide.pitch)>.001);
     report.checks.push('entry, cabin toggle, night acceleration, handbrake, brake lights, headlights, patrol sweep');
@@ -131,7 +151,17 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
     await page.locator('#mc-police-release').click();
     assert.equal(await page.evaluate(()=>document.world.getStreetPressure().heat),0);report.checks.push('surrender and release');
     await start();await enter();await key.press('e');await page.waitForFunction(()=>!document.world.getStreetPressure().driving&&Math.abs(document.world.camera.position.y-1.7)<.01);
-    report.checks.push('park and walk');assert.deepEqual(report.errors,[]);assert.deepEqual(report.external,[]);
+    report.checks.push('park and walk');
+    await page.evaluate(()=>{const w=document.world;w.setPhase(.725);w.setWeather('rain');w.setSpawn(0,58,0);});
+    await page.waitForTimeout(1800);
+    await key.down('w');
+    try {
+      report.dusk=await sample(3000);
+      assert.ok(report.dusk.metres>6,'Dusk walk must move through the street');
+      await verifyWorld('moving-dusk-rain');
+    } finally {await key.up('w');}
+    report.checks.push('moving dusk rain on 20th Street');
+    assert.deepEqual(report.errors,[]);assert.deepEqual(report.external,[]);
   }catch(e){report.failure=e.message;report.state=await page.evaluate(()=>({prompt:document.querySelector('#mc-read-prompt')?.textContent,pressure:document.world?.getStreetPressure(),pos:document.world?.camera.position.toArray()})).catch(()=>null);await page.screenshot({path:out+'/failure.png'}).catch(()=>{});throw e;}
   finally{
     report.finished=new Date().toISOString();

@@ -180,17 +180,20 @@ export const FORD_TUDOR = sedanConfiguration({
 
 // The rear tyres lose lateral grip progressively. Releasing the lever restores
 // traction over several physics steps, even if the driver holds full lock.
-export function stepDrift(car, held, steer, dt) {
+export function stepDrift(car, held, steer, dt, wetness=0) {
+  const wet=Math.min(1,Math.max(0,wetness));
   const speed=Math.abs(car.speed);
   const demand=held ? Math.max(0,Math.min(1,(speed-2)/6)) : 0;
   car.drift=(car.drift ?? 0)+(demand-(car.drift ?? 0))*-Math.expm1(-(held?10:5.8)*dt);
-  const target=-steer*car.drift*Math.min(5.5,speed*.34);
-  car.slip=(car.slip ?? 0)+(target-(car.slip ?? 0))*-Math.expm1(-(held?7:9)*dt);
+  const target=-steer*car.drift*Math.min(5.5,speed*(.34+.085*wet));
+  const counter=steer*(car.slip ?? 0)>0;
+  const response=counter ? 12 : held ? 7 : 9-2*wet;
+  car.slip=(car.slip ?? 0)+(target-(car.slip ?? 0))*-Math.expm1(-response*dt);
   if(speed<.35) car.slip=car.drift=0;
   return car.slip;
 }
 
-export function stepSedanControls(car, throttle, steer, parking, dt, handbrake=false) {
+export function stepSedanControls(car, throttle, steer, parking, dt, handbrake=false, wetness=0) {
   const config = car.configuration ?? LARGE_SEDAN;
   const speed = car.speed;
   car.braking = parking || handbrake || throttle * speed < -0.05;
@@ -205,7 +208,7 @@ export function stepSedanControls(car, throttle, steer, parking, dt, handbrake=f
       : config.reversePower;
     car.speed = Math.max(-config.reverseLimit, Math.min(config.maxSpeed, speed + acceleration * throttle * dt));
   }
-  stepDrift(car,handbrake && !parking,steer,dt);
+  stepDrift(car,handbrake && !parking,steer,dt,wetness);
   const gripAngle = Math.atan2(config.grip * config.wheelbase * (1 + 1.14*car.drift), car.speed * car.speed);
   const target = steer * Math.min(config.steeringLock, gripAngle);
   car.steeringAngle = target + (car.steeringAngle - target) * Math.exp(-config.steeringResponse * dt);

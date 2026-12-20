@@ -5,8 +5,18 @@ import { createPuddleField, PUDDLE_BOUNDS, puddleShader } from './puddle-field.m
 
 const reflectionShader = `
 uniform sampler2D wetStreetImage;
-uniform mat4 wetStreetProjection;
+uniform vec3 roadHorizon;
 uniform float wetStreetAmount;
+vec3 roadBounce(vec3 base, vec3 world, vec3 albedo){
+  vec3 sight=normalize(cameraPosition-world);
+  float grazing=pow(1.-clamp(sight.y,0.,1.),4.);
+  float skyLevel=dot(roadHorizon,vec3(.21,.72,.07));
+  float daylight=smoothstep(.018,.36,skyLevel);
+  vec3 fill=albedo*(.09+.29*daylight)*(1.-.32*wetStreetAmount);
+  vec3 sheen=roadHorizon*(.014+.022*wetStreetAmount)*grazing;
+  return base+fill+sheen;
+}
+uniform mat4 wetStreetProjection;
 uniform float wetStreetVisibility;
 uniform float wetStreetRain;
 uniform float wetStreetTime;
@@ -66,7 +76,7 @@ vec3 wetStreetRadiance(vec3 base, vec3 world) {
   vec3 city = textureLod(wetStreetImage, uv + warp, mix(2.1, .02, pool)).rgb;
   float lit = smoothstep(.09,.85,max(city.r,max(city.g,city.b)));
   vec3 glint = city * (1. + lit * vec3(.48,.34,.22));
-  return mix(base,glint,min(.95,strength*(1.+.42*lit)));
+  return mix(base,glint,min(.95,strength*(1.+.68*lit))) + glint*lit*sheen*.18*block*rim*wetStreetVisibility;
 }
 `;
 
@@ -86,6 +96,7 @@ export function createWetStreet(renderer, asphalt) {
   const image = {value: null};
   const projection = {value: new THREE.Matrix4()};
   const amount = {value: 0};
+  const horizon = {value:new THREE.Color(0xabc2d4)};
   const visibility = {value: 0};
   const rain = {value: 0};
   const time = {value: 0};
@@ -95,11 +106,12 @@ export function createWetStreet(renderer, asphalt) {
     mapAsphalt.call(this, shader, renderer);
     Object.assign(shader.uniforms, {
       wetStreetImage: image, wetStreetProjection: projection, wetStreetField: {value:texture},
-      wetStreetAmount: amount, wetStreetVisibility: visibility,
+      wetStreetAmount: amount, wetStreetVisibility: visibility, roadHorizon: horizon,
       wetStreetRain: rain, wetStreetTime: time,
     });
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>',
       '#include <common>\n' + reflectionShader).replace('#include <opaque_fragment>', [
+      'outgoingLight = roadBounce(outgoingLight, mcWorldPos, diffuseColor.rgb);',
       'if (wetStreetVisibility > .001 && abs(mcWorldPos.y - ' + ROAD_HEIGHT.toFixed(3) + ') < .001) {',
       '  outgoingLight = wetStreetRadiance(outgoingLight, mcWorldPos);',
       '}',
@@ -132,6 +144,8 @@ export function createWetStreet(renderer, asphalt) {
     // The road also renders from probe cameras. Keep its reflection sampler unbound until
     // the main view is ready, especially while drawing into this texture.
     finish();
+    horizon.value.copy(scene.fog.color);
+    amount.value=wetness;
     time.value += dt;
     sinceCapture += dt;
     if (wetness < .08) return;

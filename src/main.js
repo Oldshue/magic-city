@@ -20,15 +20,14 @@
  *
  * M3 (Lighting Engineer) additions in this file: `createSky` is now handed
  * the renderer so it can sweep tone-mapping exposure per day phase (see
- * sky.js); a cheap fullscreen vignette pass (renderer.js's
- * `createVignette`) is drawn once per frame after the main render; and a
+ * sky.js). The player view uses HDR bloom and filmic grading. A
  * set of instanced ground-contact AO decals is added under every
  * landmark's footprint as the cheap ambient-occlusion approximation
  * documented in renderer.js (paired with the existing hemisphere-light
  * ground tint in sky.js).
  */
 import * as THREE from '../vendor/three.module.min.js';
-import { createRenderer, createVignette } from './engine/renderer.js';
+import { createRenderer, createFilm } from './engine/renderer.js';
 import { createControls, EYE_HEIGHT } from './engine/controls.js';
 import {createStreetAir} from './engine/light-scatter.js';
 import { createSky } from './engine/sky.js';
@@ -69,7 +68,8 @@ function makeAODecalTexture(size = 64) {
 
 async function boot() {
   const { renderer, scene, camera } = createRenderer();
-  const vignette = createVignette(renderer);
+  const film = createFilm(renderer);
+  renderer.domElement.dataset.film = film.hdr ? 'linear-hdr' : 'linear-ldr';
   const streetReflection = createStreetReflection(renderer);
   const wetStreet = createWetStreet(renderer, materials.asphalt);
   const environment = streetReflection?.environment ?? null;
@@ -389,12 +389,11 @@ async function boot() {
     if (systemsUpdate) systemsUpdate(dt, elapsed);
     updateAir(dt,camera.position,weatherSystem?.rainfall ?? 0,nightGlow);
     wetStreet.capture(scene, camera, weatherSystem?.wetness ?? 0, weatherSystem?.rainfall ?? 0, dt);
-    renderer.render(scene, camera);
-    worldDrawCalls = renderer.info.render.calls;
-    wetStreet.finish();
-    // Gentle vignette: one extra fullscreen-quad draw call, multiplied over
-    // the frame just rendered above (see renderer.js's createVignette).
-    vignette.render();
+    try {
+      worldDrawCalls = film.render(scene, camera);
+    } finally {
+      wetStreet.finish();
+    }
     streetReflection?.update(scene, camera.position, phase, dt);
   }
   frame();
