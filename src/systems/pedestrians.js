@@ -11,6 +11,7 @@
  * waiting knots (same instanced families, COUNT just grows), and keeps
  * walkers out of the railroad corridor except at its legal crossings.
  */
+import {stepStartle,walkingClearance} from '../gameplay/street-reactions.mjs';
 import { createStreetContact, inRoad, SIDEWALK_HEIGHT } from '../engine/street-layout.js';
 import { createStreetCharacters, in20thStreetBlock, inHeaviestCorner } from '../engine/street-characters.js';
 import { createWindowVisit } from './window-visit.mjs';
@@ -399,9 +400,32 @@ export function startPedestrians(ctx) {
 
   // getDayPhase reserved for future day/night pedestrian density tuning.
   void getDayPhase;
+  const vehicle={driving:false,x:0,z:0};
+  function react(p,x,z,heading,dt){
+    if(p.prop || p.actor || p.crossingRequest?.active || p.shelter?.pose.phase || p.visit?.pose.phase){
+      p.recoil=p.alarm=0;return heading;
+    }
+    if(!vehicle.driving && !p.recoil)return heading;
+    const amount=stepStartle(p,vehicle,x,z,dt);
+    if(amount<.001){p.recoil=0;return heading;}
+    const delta=Math.atan2(-p.awayX,-p.awayZ)-heading;
+    return heading+Math.atan2(Math.sin(delta),Math.cos(delta))*amount;
+  }
+  function retreat(p,x,z){
+    if(!p.recoil)return 0;
+    const step=p.recoil*.68;
+    const nx=x+step*p.awayX,nz=z+step*p.awayZ;
+    if(p.blocked?.(nx,nz,.5) || (p.streetHeight && p.streetHeight(nx,nz)<.12))return 0;
+    if(!inRoad(x,z,ctx.streetSegments??[]) && inRoad(nx,nz,ctx.streetSegments??[]))return 0;
+    for(const box of ctx.controls?.getColliderBoxes?.()??[]){
+      if(nx>box.minX-.2 && nx<box.maxX+.2 && nz>box.minZ-.2 && nz<box.maxZ+.2)return 0;
+    }
+    return step;
+  }
 
   return {
     update(dt, elapsed, rain=0) {
+      ctx.driving?.getState(vehicle);
       highDetail?.beginFrame();
       for (let i = 0; i < people.length; i++) {
         const p = people[i];
@@ -457,7 +481,8 @@ export function startPedestrians(ctx) {
           p.facing ??= heading;
           const turn = THREE.MathUtils.euclideanModulo(heading - p.facing + Math.PI, Math.PI*2) - Math.PI;
           p.facing += turn * (1 - Math.exp(-dt * 9));
-          heading = p.facing;
+          heading = react(p,ox,oz,p.facing,dt);
+          if(p.recoil){const step=retreat(p,ox,oz);ox+=p.awayX*step;oz+=p.awayZ*step;}
           const vx=dt>0 ? (ox-p.x)/dt : 0, vz=dt>0 ? (oz-p.z)/dt : 0;
           const request=journey.request;
           request.x=ox;request.z=oz;request.vx=vx;request.vz=vz;
@@ -471,6 +496,15 @@ export function startPedestrians(ctx) {
           const edge=(p.route.width/2+2)*p.side*p.dir;
           ox=pos.x+segDir.z*edge;
           oz=pos.z-segDir.x*edge;
+        }
+        if(!p.journey){
+          if(vehicle.onFoot && vehicle.y<2.4 && !p.actor && !p.prop &&
+             (p.passOffset>.001 || (Math.abs(ox-vehicle.x)<2 && Math.abs(oz-vehicle.z)<2))){
+            walkingClearance(p,vehicle,ox,oz,heading,dt);
+            ox=p.clearX;oz=p.clearZ;
+          }else p.passOffset=p.passSide=0;
+          heading=react(p,ox,oz,heading,dt);
+          if(p.recoil){const step=retreat(p,ox,oz);ox+=p.awayX*step;oz+=p.awayZ*step;}
         }
         if (p.crossingAttention) {
           const request = p.crossingRequest;

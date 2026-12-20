@@ -287,6 +287,38 @@ async function boot() {
     obj.receiveShadow = true;
   });
 
+  // Cache tight bounds for district geometry before actors and vehicles join the scene.
+  // Three's default bounding spheres are especially loose for tall, narrow facades.
+  const districtBounds=[];
+  scene.updateMatrixWorld(true);
+  scene.traverseVisible(mesh=>{
+    if(!mesh.isMesh || mesh.isSkinnedMesh || !mesh.frustumCulled || mesh.children.length ||
+       !mesh.material?.fog || mesh.material.transparent || mesh.morphTargetInfluences ||
+       mesh.geometry.attributes.position?.isGLBufferAttribute) return;
+    const source=mesh.isInstancedMesh?mesh:mesh.geometry;
+    if(!source.boundingBox)source.computeBoundingBox();
+    if(!source.boundingBox || source.boundingBox.isEmpty())return;
+    districtBounds.push({mesh,box:source.boundingBox.clone().applyMatrix4(mesh.matrixWorld),matrix:mesh.matrixWorld.clone()});
+  });
+  const districtFrustum=new THREE.Frustum(),clipMatrix=new THREE.Matrix4();
+  const hiddenDistrict=[];
+  function cullDistrict(view){
+    view.updateMatrixWorld();
+    districtFrustum.setFromProjectionMatrix(clipMatrix.multiplyMatrices(view.projectionMatrix,view.matrixWorldInverse));
+    const depth=view.matrixWorldInverse.elements;
+    for(let i=0;i<districtBounds.length;i++){
+      const {mesh,box,matrix}=districtBounds[i];
+      if(!mesh.visible || !mesh.matrixWorld.equals(matrix))continue;
+      const {min,max}=box;
+      const nearDepth=-(depth[2]*(depth[2]>0?max.x:min.x)+depth[6]*(depth[6]>0?max.y:min.y)+depth[10]*(depth[10]>0?max.z:min.z)+depth[14]);
+      // Preserve nearby offscreen shadow casters and distant skyline silhouettes.
+      if(nearDepth>scene.fog.far+5 && max.y<30 ||
+         (!districtFrustum.intersectsBox(box) && (!mesh.castShadow || box.distanceToPoint(view.position)>170))){
+        mesh.visible=false;hiddenDistrict.push(mesh);
+      }
+    }
+  }
+
   // --- Recycle the streetlamp point lights around the player.
   const updateAir=createStreetAir(scene,deco.initLampPool(scene),sky);
 
@@ -296,6 +328,8 @@ async function boot() {
     const nar = await import('./narrative/index.js');
     await nar.initNarrative(ctx);
   } catch (_) { /* no narrative yet */ }
+  ctx.detectiveShadow=makeAODecalTexture();
+  let renderView=null;
   let systemsUpdate = null;
   let weatherSystem = null;
   let policeSystem = null;
@@ -303,6 +337,7 @@ async function boot() {
     const sys = await import('./systems/index.js');
     const started = sys.startSystems(ctx);
     systemsUpdate = started.update;
+    renderView=started.renderView;
     weatherSystem = started.weather || null;
     policeSystem = started.police || null;
   } catch (_) { /* no systems yet */ }
@@ -353,6 +388,7 @@ async function boot() {
     detail: {
       scene, camera, plan,
       getDayPhase: sky.getDayPhase,
+      getWeather: () => ({ rainfall: weatherSystem?.rainfall, wetness: weatherSystem?.wetness }),
       setPhase, setSpawn, setFly, setWeather, drawCalls,
       getStreetPressure: () => policeSystem?.snapshot(),
       getPatrols: () => policeSystem?.patrols(),
@@ -388,10 +424,13 @@ async function boot() {
     deco.updateLampPool(camera.position, nightGlow);
     if (systemsUpdate) systemsUpdate(dt, elapsed);
     updateAir(dt,camera.position,weatherSystem?.rainfall ?? 0,nightGlow);
-    wetStreet.capture(scene, camera, weatherSystem?.wetness ?? 0, weatherSystem?.rainfall ?? 0, dt);
+    const view=renderView?.(dt,flyMode) ?? camera;
+    wetStreet.capture(scene, view, weatherSystem?.wetness ?? 0, weatherSystem?.rainfall ?? 0, dt);
     try {
-      worldDrawCalls = film.render(scene, camera);
+      cullDistrict(view);
+      worldDrawCalls = film.render(scene, view);
     } finally {
+      while(hiddenDistrict.length)hiddenDistrict.pop().visible=true;
       wetStreet.finish();
     }
     streetReflection?.update(scene, camera.position, phase, dt);

@@ -69,14 +69,16 @@ vec3 wetStreetRadiance(vec3 base, vec3 world) {
   float sheen = wetStreetAmount * wetStreetAmount * (.17 + .26 * coarse);
   float strength = min(.94,sheen + .87 * pool) * fresnel * block * rim * wetStreetVisibility;
   vec2 warp = vec2(grain - .5, coarse - .5) * mix(.013, .0013, pool);
-  if (pool > .01 && wetStreetRain > .01) {
+  float ringLight=0.;
+  if (pool > .01 && wetStreetRain > .01 && distanceToEye<32.) {
     vec2 ripples = wetStreetRipple(p * 2.7) + wetStreetRipple(p * 2.7 + vec2(.53, .67));
-    warp += ripples * (.008 * wetStreetRain * pool * (1.0 - smoothstep(9.0, 32.0, distanceToEye)));
+    ringLight=length(ripples)*wetStreetRain*pool*block*rim*wetStreetVisibility*(1.-smoothstep(6.,18.,distanceToEye));
+    warp += ripples * (.011 * wetStreetRain * pool * (1.0 - smoothstep(9.0, 32.0, distanceToEye)));
   }
   vec3 city = textureLod(wetStreetImage, uv + warp, mix(2.1, .02, pool)).rgb;
   float lit = smoothstep(.09,.85,max(city.r,max(city.g,city.b)));
   vec3 glint = city * (1. + lit * vec3(.48,.34,.22));
-  return mix(base,glint,min(.95,strength*(1.+.68*lit))) + glint*lit*sheen*.18*block*rim*wetStreetVisibility;
+  return ringLight*(vec3(.095,.12,.15)+.18*glint)+mix(base,glint,min(.95,strength*(1.+.68*lit))) + glint*lit*sheen*.18*block*rim*wetStreetVisibility;
 }
 `;
 
@@ -159,14 +161,14 @@ export function createWetStreet(renderer, asphalt) {
     if (!frustum.setFromProjectionMatrix(mainProjection).intersectsBox(span)) return;
 
     renderer.getDrawingBufferSize(viewport);
-    const scale = Math.min(.43, 760 / Math.max(viewport.x, viewport.y));
+    const scale = Math.min(.4, 640 / Math.max(viewport.x, viewport.y));
     const width = Math.max(1, Math.round(viewport.x * scale));
     const height = Math.max(1, Math.round(viewport.y * scale));
-    const cameraMoved = capturedEye.distanceToSquared(camera.position) > .29 ** 2
-      || Math.abs(capturedAim.dot(camera.quaternion)) < .99965;
-    // Reproject the last capture for a frame on small camera moves. Refresh immediately
-    // on a fast pan, a change of view, or a resize.
-    if (sinceCapture >= .045 || cameraMoved || Math.abs(capturedLens.elements[5]-camera.projectionMatrix.elements[5])>.018
+    // Reproject between captures during travel, including gradual chase lens changes.
+    // A cut or a fast pan still refreshes immediately.
+    const cameraMoved = capturedEye.distanceToSquared(camera.position) > 1.15 ** 2
+      || Math.abs(capturedAim.dot(camera.quaternion)) < .9985;
+    if (sinceCapture >= .064 || cameraMoved || Math.abs(capturedLens.elements[5]-camera.projectionMatrix.elements[5])>.065
         || width !== target.width || height !== target.height) {
       if (!renderReflection(scene, camera, width, height)) return;
       sinceCapture = 0;

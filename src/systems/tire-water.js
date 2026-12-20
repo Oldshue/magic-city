@@ -185,10 +185,10 @@ export function startTireWater(ctx, driving, traffic) {
       p.y += .065;
       p.vx = (sideX * (.085 + .09 * rng()) - fx * .18) * speed;
       p.vz = (sideZ * (.085 + .09 * rng()) - fz * .18) * speed;
-      p.vy = .24 + burst * .48;
-      p.size = .20 + burst * .28;
+      p.vy = .24 + burst * (.72+.5*water);
+      p.size = .20 + burst * (.36+.22*water);
       p.life = .38 + .36 * burst;
-      p.opacity = (.095 + .165 * burst) * water;
+      p.opacity = (.095 + .29 * burst) * water;
     } else {
       const treadOffset = .077 + rng() * .071;
       p.x += sideX * treadOffset - fx * .09;

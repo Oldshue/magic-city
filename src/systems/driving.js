@@ -1,12 +1,13 @@
 /** Own the controls and camera while the detective enters, drives or leaves a vehicle. */
+import {createDetectiveView} from '../engine/detective-view.js';
 import {createScatter} from '../engine/light-scatter.js';
 import { readVehicleInput } from '../engine/vehicle-input.mjs';
 import {applyLens,createChaseMotion,easeAccess,kickCamera,stepChase} from '../engine/camera-motion.mjs';
-import { getAudio, onReady, makeNoiseBuffer, makeRng } from './audioBus.js';
+import { createVoice, getAudio, onReady, makeNoiseBuffer, makeRng } from './audioBus.js';
 import { EYE_HEIGHT, PLAYER_RADIUS } from '../engine/controls.js';
 import { applySedanRide, buildPeriodSedan, updateSedanWheels } from '../engine/period-sedan.js';
 import {
-  carFootprintBlocked, clearCameraFraction, carWorldPoint, driverApproach, FORD_TUDOR,
+  engineNote, carFootprintBlocked, clearCameraFraction, carWorldPoint, driverApproach, FORD_TUDOR,
   hitsMovingObstacle, LARGE_SEDAN, setCarBounds, sedanYawRate, stepSedanControls, stepSedanRide,
 } from '../engine/vehicle-motion.mjs';
 import {
@@ -86,6 +87,8 @@ export function startDriving(ctx) {
   ]);
   const streetHeight = createStreetContact(scene, 0);
   const player = createDriverPerformer(scene,{wardrobe:ctx.wardrobe});
+  const foot=createDetectiveView(camera,controls,player,streetHeight,scene,ctx.detectiveShadow);
+  let wheelView=false,hornTime=0;
 
   // --- Build parked sedans ------------------------------------------------
   const cars = SEDAN_SPECS.map((spec) => {
@@ -206,7 +209,7 @@ export function startDriving(ctx) {
     }
     speedometer.style.display = 'block';
     yieldLine.hidden=!car.crossingYield;
-    const viewLabel=cabinView ? 'Chase view · C' : 'Cabin view · C';
+    const viewLabel=cabinView ? 'Wheel view · C' : wheelView ? 'Chase view · C' : 'Cabin view · C';
     if (viewButton.textContent!==viewLabel) viewButton.textContent=viewLabel;
     const wipersPressed=String(car.wipersOn);
     if (wiperButton.getAttribute('aria-pressed')!==wipersPressed) wiperButton.setAttribute('aria-pressed',wipersPressed);
@@ -255,27 +258,29 @@ export function startDriving(ctx) {
     for(let side=-1;side<=1;side+=2){
       const lateral=side*cfg.halfTrack;
       const x=car.x+c*lateral,z=car.z-s*lateral;
-      if(car.braking)motorFx.glow(x-c*lateral*.26-s*cfg.halfLength,.71,z+s*lateral*.26-c*cfg.halfLength,1.65,1.24,2.4,.028,.009,.85);
+      if(car.braking)motorFx.glow(x-c*lateral*.26-s*cfg.halfLength,.71,z+s*lateral*.26-c*cfg.halfLength,1.75,1.28,2.7,.022,.009,.78);
       const slip=Math.min(1,Math.abs(car.slip)/2.4);
       for(let i=0;i<10;i++){
         const a=(motorTime*1.7+i*.1)%1;
         const back=cfg.rearAxleZ-a*Math.abs(car.speed)*.42;
         const spread=side*a*(.38+.21*Math.sin(i*4.7+side));
         const width=.46+a*1.94;
-        motorFx.glow(x+s*back+c*spread,.16+a*(.45+.12*Math.sin(i*2.1)),z+c*back-s*spread,width,.36+a*1.08,.72,.76,.82,slip*(1-a)*(.105+.055*rain));
+        motorFx.glow(x+s*back+c*spread,.16+a*(.45+.12*Math.sin(i*2.1)),z+c*back-s*spread,width,.36+a*1.08,.72,.76,.82,slip*(1-a)*(.24+.06*rain));
       }
     }
     for(let i=0;i<8;i++){
       const a=(motorTime*.87+i/8)%1;
       const back=cfg.halfLength+a*(.78+Math.abs(car.speed)*.46);
-      motorFx.glow(car.x-s*back+c*.41+a*a*.32,.22+.73*a,car.z-c*back-s*.41,.19+.83*a,.26+.89*a,.72,.76,.8,.115*(1-a));
+      motorFx.glow(car.x-s*back+c*.41+a*a*.32,.22+.73*a,car.z-c*back-s*.41,.19+.83*a,.26+.89*a,.72,.76,.8,(.16+.06*rain)*(1-a)*(.82+.18*Math.sin(19*motorTime+i)));
     }
   }
   let chaseReady = false;
   let unshakenHeight=CHASE_HEIGHT;
   function toggleDrivingView() {
     if (!isDriving || access || exitRequested || controls.isInputBlocked?.()) return;
-    cabinView=!cabinView;
+    const nextWheel=cabinView;
+    cabinView=!cabinView&&!wheelView;
+    wheelView=nextWheel;
     chaseReady=false;
   }
   function toggleWipers() {
@@ -293,9 +298,12 @@ export function startDriving(ctx) {
       driveKeys.Space=true;
     }
     if (e.repeat) return;
-    if (e.code === 'KeyH' && isDriving) playHorn();
+    if (e.code === 'KeyH' && isDriving && !access && !exitRequested && hornTime<=0) {hornTime=.48;playHorn();}
     if (e.code === 'KeyC') toggleDrivingView();
-    if (e.code === 'KeyV') toggleWipers();
+    if (e.code === 'KeyV' && !e.target?.closest?.('input,textarea,[contenteditable]')) {
+      if(isDriving) toggleWipers();
+      else if(!access && !isRiding) foot.toggle();
+    }
   }
   function onKeyUp(e) {
     driveKeys[e.code] = false;
@@ -322,7 +330,9 @@ export function startDriving(ctx) {
     car.speed = 0; car.vx = 0; car.vz = 0; car.crossingYield = false;
     controls.setEnabled(false);
     chaseReady = false;
+    wheelView=false;
     startVehicleAccess(ENTRY, path);
+    foot.release(access);
     hidePrompt();
   }
 
@@ -518,6 +528,7 @@ export function startDriving(ctx) {
 
   // --- Board/step-off streetcar ------------------------------------------
   function enterTram(tram) {
+    foot.release();
     ridingCar = tram;
     isRiding = true;
     controls.setEnabled(false);
@@ -549,7 +560,7 @@ export function startDriving(ctx) {
     square.type = 'square';
     square.frequency.value = 42;
     const squareGain = ac.createGain();
-    squareGain.gain.value = 0.55;
+    squareGain.gain.value = .19;
     square.connect(squareGain);
     squareGain.connect(bus);
     square.start();
@@ -567,7 +578,12 @@ export function startDriving(ctx) {
     noiseGain.connect(bus);
     noiseSrc.start();
 
-    engine = { ac, bus, square, noiseFilter, doorNoise:makeNoiseBuffer(ac,.18,rng) };
+    const hiss=ac.createBiquadFilter(),rubber=ac.createGain();
+    hiss.type='bandpass';hiss.frequency.value=1700;hiss.Q.value=.83;
+    rubber.gain.value=0;noiseSrc.connect(hiss).connect(rubber).connect(bus);
+    engine = { ac, bus, square, noiseFilter, rubber,hiss,
+      rumble:createVoice(ac,bus,'triangle',38),harmonic:createVoice(ac,bus,'sine',76),
+      squeal:createVoice(ac,bus,'triangle',810),doorNoise:makeNoiseBuffer(ac,.18,rng) };
   }
   onReady(initAudio);
 
@@ -719,7 +735,10 @@ export function startDriving(ctx) {
       car.crossingYield=true;
     }
     if (collided || clearX<1 || clearZ<1) car.drift=car.slip=0;
-    if (collided && impactSpeed>1.5) kickCamera(chase,impactSpeed*.012);
+    if (collided && impactSpeed>1.5) {
+      kickCamera(chase,impactSpeed*.012);
+      if(car.curbCooldown<=0){playCurbThud(impactSpeed);playVehicleSound('latch');car.curbCooldown=.15;}
+    }
     if (collided && impactSpeed >= 6 && impactCooldown <= 0) { impactSequence++; impactCooldown = 1; }
 
     const dx = car.x - startX, dz = car.z - startZ;
@@ -736,7 +755,7 @@ export function startDriving(ctx) {
     const boxes = controls.getColliderBoxes();
     const vehicles = controls.getMovingColliderBoxes?.(car) ?? EMPTY_BOXES;
     const pedestrians=ctx.crossingVisitors ?? EMPTY_BOXES;
-    const speedBefore=Math.abs(car.speed), wasYielding=car.crossingYield;
+    const speedBefore=Math.abs(car.speed), wasYielding=car.crossingYield,wasBraking=car.braking;
     car.crossingYield=false;
     // Screen-right steering turns toward local -X on a +Z-facing car.
     const steer = exitRequested ? 0 : -input.steer;
@@ -748,7 +767,8 @@ export function startDriving(ctx) {
       car.braking=true;
       if (!wasYielding && speedBefore>2) playVehicleSound('brake');
     }
-    car.stopLightMat.emissiveIntensity=car.braking ? 7.6 : car.spotLights[0]?.intensity ? .86 : 0;
+    if(car.braking&&!wasBraking&&speedBefore>2&&!car.crossingYield){playVehicleSound('brake');playCurbThud(speedBefore);}
+    car.stopLightMat.emissiveIntensity=car.braking ? 10.2 : car.spotLights[0]?.intensity ? .86 : 0;
     car.group.userData.crossingYield=car.crossingYield;
     car.group.userData.speed=car.speed;
     car.group.userData.slip=car.slip;
@@ -827,7 +847,14 @@ export function startDriving(ctx) {
     const speedFrac = car ? Math.min(1, Math.abs(car.speed) / config.maxSpeed) : 0;
     const throttling = isDriving && !access && !exitRequested ? Math.max(0, readVehicleInput(driveKeys, controls.getVirtualMove?.(), vehicleInput).throttle) : 0;
     const targetGain = isDriving ? 0.045 + speedFrac * 0.1 + throttling * 0.05 : 0.0;
-    const targetFreq = config.idleNote + speedFrac * config.engineRange;
+    const targetFreq=car?engineNote(car,throttling):config.idleNote;
+    const slip=Math.min(1,Math.abs(car?.slip||0)/2.5);
+    const ford=config===FORD_TUDOR;
+    engine.rumble(targetFreq*(ford?.5:1),ford?.68:.5,.09);
+    engine.harmonic(targetFreq*(ford?1.5:2),.17+throttling*.12,.07);
+    engine.squeal(690+speedFrac*285+48*Math.sin(motorTime*31),slip*.34*(1-roadWetness),.035);
+    engine.rubber.gain.setTargetAtTime(slip*(.35+roadWetness*1.85),engine.ac.currentTime,.045);
+    engine.hiss.frequency.setTargetAtTime(1100+roadWetness*2100,engine.ac.currentTime,.08);
     engine.bus.gain.setTargetAtTime(targetGain, engine.ac.currentTime, 0.15);
     engine.square.frequency.setTargetAtTime(targetFreq, engine.ac.currentTime, 0.2);
     engine.noiseFilter.frequency.setTargetAtTime(160 + speedFrac * 260, engine.ac.currentTime, 0.2);
@@ -897,6 +924,7 @@ export function startDriving(ctx) {
   return {
     update(dt, elapsed, rainfall = 0, wetness = rainfall) {
       roadWetness=wetness;
+      hornTime=Math.max(0,hornTime-dt);
       const inputBlocked = ctx.controls.isInputBlocked();
       for (const car of cars) {
         const occupied = car === activeCar && isDriving && !access;
@@ -935,6 +963,19 @@ export function startDriving(ctx) {
           applyLens(camera,THREE.MathUtils.damp(camera.fov,70+Math.abs(activeCar.speed)*.18,5,dt));
           positionCabinCamera(activeCar);
         }
+        else if(wheelView){
+          const car=activeCar,cfg=car.configuration;
+          setCameraNear(.075);
+          camera.position.set(cfg.halfWidth+.22,.64,cfg.frontAxleZ-.74);
+          car.chassis.localToWorld(camera.position);
+          const clear=clearCameraFraction(controls.getColliderBoxes(),car.x,car.z,camera.position.x,camera.position.z);
+          if(clear<1) positionCabinCamera(car);
+          else {
+            cabinAim.set(cfg.halfWidth-.35+car.steeringAngle*1.4,.95,8);
+            car.chassis.localToWorld(cabinAim);camera.lookAt(cabinAim);
+            applyLens(camera,THREE.MathUtils.damp(camera.fov,75+Math.abs(car.speed)*.45,8,dt));
+          }
+        }
         else positionChaseCamera(dt);
         showSpeedometer(activeCar);
         showPrompt('Press E to park');
@@ -950,6 +991,9 @@ export function startDriving(ctx) {
       motorFx.commit();
       updateVehicleShadows();
     },
+    renderView(dt,fly) {
+      return activeCar || isRiding ? camera : foot.render(dt,fly);
+    },
     emitTireWater(emit) {
       if (isDriving && !access && !controls.isInputBlocked()) emit(activeCar,activeCar,cabinView);
     },
@@ -961,6 +1005,8 @@ export function startDriving(ctx) {
       out.heading = activeCar?.heading ?? 0;
       out.y = activeCar ? 0 : camera.position.y;
       out.mounted = !!activeCar;
+      out.onFoot=!activeCar && !isRiding;
+      out.horn=isDriving && hornTime>0;
       out.impactSequence = impactSequence;
       out.yielding = !!activeCar?.crossingYield;
       out.configuration = activeCar?.configuration;

@@ -62,7 +62,7 @@ export async function initDetective(ctx, root) {
     if (!active || (!open && ctx.controls.isInputBlocked())) return;
     const state = investigation.snapshot();
     const lines = ['THE LAST TRAIN OUT', 'Find Samuel Price, the missing railway clerk.'];
-    lines.push('\nCONTROLS\nWASD / arrows: move or drive · Shift: sprint · E: interact / leave car · J: journal · M: map · H: horn · Drag the scene to look. Touch: use the on-screen stick and interaction button.');
+    lines.push('\nCONTROLS\nWASD / arrows: move or drive · Shift: sprint · E: interact / leave car · J: journal · M: map · V: shoulder view on foot / wipers in car · C: chase, cabin or wheel view · H: horn · Space + turn: drift · Drag the scene to look. Touch: use the on-screen stick and interaction button.');
     lines.push('\nEVIDENCE');
     for (const clue of RAILWAY_CASE.clues) lines.push(state.evidence.includes(clue.id) ? `✓ ${clue.title}\n${clue.body}` : `— ${clue.title}: not collected`);
     lines.push('\nTESTIMONY');

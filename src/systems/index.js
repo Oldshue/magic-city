@@ -33,7 +33,7 @@ export function startSystems(ctx) {
   const police = driving ? safeStart((c) => startPolice({ ...c, driving }), ctx, 'police') : null;
   const crownPatrons = safeStart(startCrownPatrons,ctx,'Crown patrons');
   const entrances = safeStart(c=>startShopEntrances(c,driving),ctx,'shop entrances');
-  const pedestrians = safeStart((c) => startPedestrians({ ...c, traffic }), ctx, 'pedestrians');
+  const pedestrians = safeStart((c) => startPedestrians({ ...c, traffic, driving }), ctx, 'pedestrians');
   const weather = safeStart(startWeather, ctx, 'weather');
   const tireWater = weather && ctx.puddles
     ? safeStart(c=>startTireWater(c, driving, traffic), ctx, 'tire water') : null;
@@ -50,7 +50,7 @@ export function startSystems(ctx) {
       if (jazz) jazz.update(dt, elapsed);
       if (driving) driving.update(dt, elapsed, weather?.rainfall ?? 0, weather?.wetness ?? 0);
       if (traffic) traffic.update(dt, elapsed, weather?.rainfall ?? 0);
-      if (police) police.update(dt, elapsed);
+      if (police) police.update(dt, elapsed,weather?.wetness ?? 0);
       ctx.counterService?.update(dt);
       crownPatrons?.update(dt);
       entrances?.update(dt);
@@ -63,7 +63,7 @@ export function startSystems(ctx) {
     // ctx's own additive `controls` field — src/main.js's dev api hook
     // setWeather(state) calls weather.setState(state) through this
     // reference so the hook is a real wire into the running system.
-    weather, police,
+    weather, police, renderView:driving?.renderView,
   };
 }
 

@@ -1,3 +1,5 @@
+import {wantedBadges} from '../gameplay/street-reactions.mjs';
+import {createVoice,getAudio,onReady} from './audioBus.js';
 import {createScatter} from '../engine/light-scatter.js';
 import { createStreetPressure, hasStreetSight } from '../gameplay/street-pressure.mjs';
 
@@ -13,7 +15,12 @@ const PURSUIT_SPEED = 8.4;
 /** Patrols extend the existing instanced character declarations and named modal blockers. */
 export function startPolice(ctx) {
   const pressure = createStreetPressure();
-  const fx=createScatter(ctx.scene,12,'Patrol beacon sweep');
+  const fx=createScatter(ctx.scene,24,'Patrol beacon sweep');
+  let whistle=null,wet=0;
+  onReady(()=>{
+    const audio=getAudio();
+    if(audio)whistle=createVoice(audio.ctx,audio.master,'sine',680);
+  });
   const spot=new ctx.THREE.SpotLight(0xffebbe,0,30,.22,.42,1.6);
   spot.name='Patrol searchlight';
   ctx.scene.add(spot,spot.target);
@@ -31,7 +38,12 @@ export function startPolice(ctx) {
       const s=Math.sin(angle),c=Math.cos(angle);
       while(reach>1 && !hasStreetSight(x,z,x+s*reach,z+c*reach,boxes))reach-=1;
       const pulse=.48+.42*Math.cos(7*sweep);
-      fx.glow(x,1.42,z,2.6,2.6,1,.08,.025,pulse);
+      fx.glow(x,1.42,z,3.1,3.1,1.6,.045,.017,pulse);
+      fx.glow(x,1.39,z,1.4,1.4,1.8,1.04,.38,1-pulse);
+      const rx=Math.sin(7*sweep),rz=Math.cos(7*sweep);
+      fx.beam(x,.055,z,rx*4.2,0,rz*4.2,.23,1.35,1.35,.042,.012,wet*pulse*.62);
+      fx.glow(x+rx*1.5,.085,z+rz*1.5,2.9,.38,1.35,.08,.026,wet*pulse*.75);
+      fx.glow(x+s*reach,.095,z+c*reach,3.4,.38,1,.65,.27,wet*.32);
       fx.beam(x,1.42,z,Math.sin(7*sweep)*5,-1.26,Math.cos(7*sweep)*5,.11,1.3,1,.09,.015,.26);
       fx.beam(x,1.29,z,s*reach,-1.1,c*reach,.13,.36*reach,1,.88,.63,.31);
       if(distance<closest){
@@ -57,6 +69,21 @@ export function startPolice(ctx) {
   style.textContent = '#mc-police-ui [hidden]{display:none!important}#mc-police-hud{position:fixed;right:28px;top:105px;z-index:7;width:210px;padding:16px;border-right:2px solid #b9794c;background:#151616e8;color:#e9d9b9;font-family:Georgia,serif}#mc-police-hud small{font:10px Arial,sans-serif;letter-spacing:2px;color:#b9794c}#mc-police-hud strong{display:block;font-size:19px;margin-top:8px}#mc-police-hud p{font-size:13px;line-height:1.5;margin-bottom:0}#mc-police-dialog{position:fixed;inset:0;z-index:28;display:flex;align-items:center;justify-content:center;padding:20px;background:#050908d9;box-sizing:border-box;font-family:Georgia,serif;pointer-events:auto}#mc-police-dialog article{width:100%;max-width:560px;max-height:85vh;overflow:auto;padding:32px;background:#e7ddc3;color:#252b25;border:1px solid #a58349;box-sizing:border-box}#mc-police-dialog small{font:10px Arial,sans-serif;letter-spacing:2px}#mc-police-dialog h2{font-size:30px;font-weight:normal}#mc-police-dialog p{font-size:17px;line-height:1.6}#mc-police-release{padding:13px;border:1px solid #8d754d;background:#171e1b;color:#ebdfbf;font:14px Georgia,serif;cursor:pointer}#mc-police-release:focus-visible{outline:3px solid #b47c26;outline-offset:3px}@media(max-width:600px){#mc-police-hud{top:auto;bottom:200px;right:14px;width:150px;padding:10px}#mc-police-hud strong{font-size:16px}#mc-police-dialog article{padding:22px}}';
   document.head.appendChild(style);
   const hud = ui.querySelector('#mc-police-hud');
+  const badges=document.createElement('div');
+  badges.id='mc-wanted-badges';
+  badges.setAttribute('aria-hidden','true');
+  badges.innerHTML='<i>★</i><i>★</i><i>★</i>';
+  hud.querySelector('small').textContent='WANTED · BIRMINGHAM';
+  hud.querySelector('small').after(badges);
+  style.textContent+=`#mc-police-hud{border:1px solid #b18749;box-shadow:inset 0 0 0 3px #151616,inset 0 0 0 4px #755331,0 5px 20px #09080766;background:linear-gradient(120deg,#211d19f5,#101918ed)}
+    #mc-wanted-badges{display:flex;gap:9px;margin:10px 0 5px;align-items:center}
+    #mc-wanted-badges:before,#mc-wanted-badges:after{content:'';height:3px;flex:1;border-block:1px solid #987549}
+    #mc-wanted-badges i{font:23px Georgia,serif;color:#574b38;line-height:1}
+    #mc-wanted-badges i.lit{color:#ffdc87;text-shadow:0 0 8px #db8535}
+    #mc-wanted-badges[data-phase=pursuit] i.lit{animation:mcBadge 1.15s ease-in-out infinite alternate}
+    #mc-wanted-badges[data-phase=searching] i.lit{opacity:.72;transition:opacity .4s}
+    @keyframes mcBadge{to{color:#ff654b;text-shadow:0 0 13px #ff3119}}
+    @media(prefers-reduced-motion:reduce){#mc-wanted-badges i.lit{animation:none!important}}`;
   const status = ui.querySelector('#mc-police-status');
   const advice = ui.querySelector('#mc-police-advice');
   const dialog = ui.querySelector('#mc-police-dialog');
@@ -99,7 +126,7 @@ export function startPolice(ctx) {
     dialog.hidden = false; hud.hidden = true; releaseButton.focus();
   }
   function detain() {
-    spot.intensity=0;fx.commit();
+    spot.intensity=0;fx.commit();whistle?.(680,0);
     ctx.driving.park(); ctx.driving.getState(vehicle);
     showDialog('An hour at the precinct', snapshot.reason,
       'They take your statement and search your pockets. Your notebook survives. You leave with a warning and a city that remembers your face.', true);
@@ -141,8 +168,9 @@ export function startPolice(ctx) {
     return distance <= step + .5;
   }
   return {
-    update(dt, elapsed) {
-      if (!active || ctx.controls.isInputBlocked()) { for (const actor of actors) actor.moving = false; return; }
+    update(dt, elapsed,wetness=0) {
+      wet=wetness;
+      if (!active || ctx.controls.isInputBlocked()) { whistle?.(680,0);for (const actor of actors) actor.moving = false; return; }
       ctx.driving.getState(vehicle);
       const px = vehicle.x, pz = vehicle.z;
       const boxes = ctx.controls.getColliderBoxes();
@@ -170,11 +198,16 @@ export function startPolice(ctx) {
         }
       }
       updateSearchlight(dt,boxes);
+      const alert=wantedBadges(snapshot);
+      const pulse=Math.max(0,Math.sin(sweep*2.75));
+      whistle?.(640+155*Math.sin(sweep*4.1),alert*.013*pulse*pulse*(snapshot.phase==='searching'?.38:1),.085);
       if (!snapshot.heat && !hud.hidden) hud.hidden = true;
       if (sweep < nextHud) return; nextHud = sweep + .15;
       hud.hidden = !snapshot.heat;
       if (snapshot.heat) {
-        status.textContent = snapshot.phase === 'searching' ? 'Lose the tail' : snapshot.heat === 2 ? '★★ Police pursuit' : '★ Patrol alerted';
+        badges.dataset.phase=snapshot.phase;
+        for(let i=0;i<3;i++)badges.children[i].classList.toggle('lit',i<alert);
+        status.textContent = snapshot.phase === 'searching' ? 'Lose the tail' : snapshot.heat === 2 ? 'Police pursuit' : 'Patrol alerted';
         advice.textContent = snapshot.phase === 'searching' ? `Stay out of sight · ${Math.ceil(snapshot.escapeRemaining)} seconds` : 'Break their line of sight to lose the pursuit. Stop near an officer to surrender.';
       }
     },

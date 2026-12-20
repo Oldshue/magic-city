@@ -22,7 +22,7 @@ let pendingResolvers = [];
 function tryCreate() {
   if (ctx || failed) return;
   try {
-    const AC = AudioContext || webkitAudioContext;
+    const AC = typeof AudioContext!=='undefined' ? AudioContext : typeof webkitAudioContext!=='undefined' ? webkitAudioContext : null;
     if (!AC) { failed = true; return; }
     ctx = new AC();
     master = ctx.createGain();
@@ -57,6 +57,17 @@ for (const ev of gestureEvents) document.addEventListener(ev, onGesture, { passi
 export function getAudio() {
   if (!ctx || failed) return null;
   return { ctx, master };
+}
+
+// Continuous voices are allocated once and muted through the shared master.
+export function createVoice(ac,destination,type,frequency){
+  const oscillator=ac.createOscillator(),level=ac.createGain();
+  oscillator.type=type;oscillator.frequency.value=frequency;level.gain.value=0;
+  oscillator.connect(level).connect(destination);oscillator.start();
+  return (hz,gain,time=.055)=>{
+    oscillator.frequency.setTargetAtTime(hz,ac.currentTime,time);
+    level.gain.setTargetAtTime(gain,ac.currentTime,time);
+  };
 }
 
 export function isUnlocked() {

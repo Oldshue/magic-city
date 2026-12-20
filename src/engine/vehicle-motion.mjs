@@ -155,6 +155,18 @@ function sedanConfiguration(properties) {
   return Object.freeze({...properties, wheelbase:properties.frontAxleZ-properties.rearAxleZ});
 }
 
+// Three forward ratios with hysteresis around the two shift points.
+export function engineNote(car,throttle){
+  const cfg=car.configuration, speed=Math.abs(car.speed)/cfg.maxSpeed;
+  let gear=car.gear||1;
+  if(car.speed<0 || speed<.24)gear=1;
+  else if(speed>.67)gear=3;
+  else if((gear===1 && speed>.32)||(gear===3 && speed<.57))gear=2;
+  car.gear=gear;
+  const revs=Math.min(1,speed*(gear===1?2.5:gear===2?1.35:.89)+.12*Math.abs(throttle));
+  return cfg.idleNote+cfg.engineRange*revs;
+}
+
 export const MAX_SPEED = 22;
 export const LARGE_SEDAN = sedanConfiguration({
   halfWidth:HALF_WIDTH, halfLength:HALF_LENGTH, halfTrack:HALF_TRACK, tyreRadius:TYRE_RADIUS,

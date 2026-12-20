@@ -211,6 +211,12 @@ export function createSky(scene, fog, renderer) {
           float furnace = pow(max(0.,dot(ray,normalize(vec3(.12,.045,1.)))),9.)
             * exp(-9.*abs(ray.y-.04));
           color += vec3(.39,.079,.018)*furnace*night*(.8+.5*overcast);
+          vec2 slossOffset=vec2(150.,-750.)-ground;
+          vec3 slossDirection=normalize(vec3(slossOffset.x,46.,slossOffset.y));
+          float sloss=pow(max(0.,dot(ray,slossDirection)),27.)*exp(-8.*abs(ray.y-slossDirection.y));
+          float coal=.64+.48*low+.21*high;
+          color+=vec3(.68,.128,.021)*sloss*coal*(.09+.91*night)*(.83+.5*overcast);
+          color+=vec3(.48,.14,.033)*sloss*sloss*sloss*night;
           float amber = clearLight*(1.-smoothstep(.18,.74,sunDirection.y));
           color += vec3(.19,.075,.02)*amber*exp(-4.*altitude);
           gl_FragColor = vec4(color, 1.0);
