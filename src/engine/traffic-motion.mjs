@@ -62,8 +62,11 @@ export function speedBefore(gap, leadSpeed = 0) {
 }
 
 export function advanceTraffic(speed, target, room, dt) {
+  // Ease away from a standstill and taper acceleration near cruising speed.
+  // Keep full stopping authority for a suddenly occupied crossing.
+  const pull = ACCELERATION * (.48+.52*Math.min(1,speed/2.4));
   const next = target < speed ? Math.max(target,speed-BRAKING*dt)
-    : Math.min(target,speed+ACCELERATION*dt);
+    : speed + Math.min(pull*dt,(target-speed)*-Math.expm1(-2.8*dt));
   const travel = (speed+next)*dt*.5;
   return room < travel ? [0,Math.max(0,room)] : [next,travel];
 }

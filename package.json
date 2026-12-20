@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test tests/*.test.mjs",
-    "shots": "node --test tests/pass1-rendered.test.mjs"
+    "shots": "node scripts/pass4-shots.mjs"
   },
   "devDependencies": {
     "jsdom": "^26.1.0",

@@ -161,14 +161,15 @@ export function createWetStreet(renderer, asphalt) {
     if (!frustum.setFromProjectionMatrix(mainProjection).intersectsBox(span)) return;
 
     renderer.getDrawingBufferSize(viewport);
-    const scale = Math.min(.4, 640 / Math.max(viewport.x, viewport.y));
+    // The wet surface blurs the reflected scene. Keep full resolution for the main view.
+    const scale = Math.min(.4, 512 / Math.max(viewport.x, viewport.y));
     const width = Math.max(1, Math.round(viewport.x * scale));
     const height = Math.max(1, Math.round(viewport.y * scale));
     // Reproject between captures during travel, including gradual chase lens changes.
     // A cut or a fast pan still refreshes immediately.
     const cameraMoved = capturedEye.distanceToSquared(camera.position) > 1.15 ** 2
       || Math.abs(capturedAim.dot(camera.quaternion)) < .9985;
-    if (sinceCapture >= .064 || cameraMoved || Math.abs(capturedLens.elements[5]-camera.projectionMatrix.elements[5])>.065
+    if (sinceCapture >= .094 || cameraMoved || Math.abs(capturedLens.elements[5]-camera.projectionMatrix.elements[5])>.065
         || width !== target.width || height !== target.height) {
       if (!renderReflection(scene, camera, width, height)) return;
       sinceCapture = 0;

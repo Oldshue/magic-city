@@ -94,7 +94,7 @@ function skinMaps() {
       }
       const coarse = Math.sin(u * 137.3 + Math.cos(v * 86.7)) * Math.cos(v * 134.2 - u * 52.2);
       const at = (y*size+x)*4;
-      gloss[at + 1] = Math.round(255 * (.655 - oil + coarse * .022));
+      gloss[at + 1] = Math.round(255 * (.80 - oil * .48 + coarse * .021));
       gloss[at + 3] = 255;
     }
   }
@@ -105,6 +105,14 @@ export function shadeCharacterMaterial(material) {
   if (!material?.isMeshStandardMaterial) return;
   const name = material.name;
   if (/^Human\.body(?:\.\d+)?$/i.test(name)) {
+    material.metalness = 0;
+    // Preserve complexion detail under hat brims and in deep sidewalk shade.
+    material.envMapIntensity = .83;
+    if(material.map && !material.emissiveMap){
+      material.emissiveMap=material.map;
+      material.emissive.setHex(0xffe0c7).multiply(material.color);
+      material.emissiveIntensity=.075;
+    }
     skin ??= skinMaps();
     if (!material.normalMap) {
       material.normalMap = skin.normal;
@@ -116,7 +124,14 @@ export function shadeCharacterMaterial(material) {
     }
   } else if (/^Human\.low-poly(?:\.\d+)?$/i.test(name)) {
     material.roughness = .32;
-  } else if (/suit|fedora|felt|cotton|apron/i.test(name)) {
+  } else if (/shoe|oxford|brogue|boot|loafer|heel/i.test(name)) {
+    material.color.setHex(material.map ? 0x514c49 : 0x2c211c);
+    material.metalness = 0;
+    material.roughness = .69;
+    material.envMapIntensity = .46;
+  } else if (/suit|fedora|felt|cotton|apron|dress|wool|trouser|cloche|jacket|linen|waistcoat/i.test(name)) {
+    material.metalness = 0;
+    material.envMapIntensity = .68;
     const wool = !/cotton|apron/i.test(name);
     const maps = clothMaps(wool ? 'wool' : 'cotton');
     if (!material.normalMap) {

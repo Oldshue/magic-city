@@ -74,10 +74,11 @@ export function createControls(camera, domElement, bounds) {
   const right = new THREE.Vector3();
 
   let enabled = true;
+  let walkVX=0, walkVZ=0;
   const inputBlockers = new Set();
   function isInputBlocked() { return inputBlockers.size > 0; }
   function setInputBlocked(owner, blocked) {
-    if (blocked) { inputBlockers.add(owner); for (const key in keys) keys[key] = false; virtualMove.x = 0; virtualMove.z = 0; }
+    if (blocked) { walkVX=walkVZ=0; inputBlockers.add(owner); for (const key in keys) keys[key] = false; virtualMove.x = 0; virtualMove.z = 0; }
     else if (inputBlockers.delete(owner) && !isInputBlocked()) {
       // Ease back from the lens used by a shop conversation.
       gait.fov=camera.fov ?? 70;
@@ -211,7 +212,7 @@ export function createControls(camera, domElement, bounds) {
 
     const moving = (ix !== 0 || iz !== 0);
 
-    if (moving) {
+    if (moving || Math.abs(walkVX)+Math.abs(walkVZ)>.008) {
       const sprinting = keys['ShiftLeft'] || keys['ShiftRight'];
       const speed = sprinting ? SPRINT : WALK;
       camera.getWorldDirection(forward);
@@ -220,11 +221,16 @@ export function createControls(camera, domElement, bounds) {
       let dx = forward.x * -iz + right.x * ix;
       let dz = forward.z * -iz + right.z * ix;
       const len = Math.hypot(dx, dz) || 1;
-      dx = dx / len * speed * dt;
-      dz = dz / len * speed * dt;
+      const magnitude=Math.min(1,Math.hypot(ix,iz));
+      const targetX=dx/len*speed*magnitude, targetZ=dz/len*speed*magnitude;
+      const reversing=targetX*walkVX+targetZ*walkVZ<0;
+      const response=-Math.expm1(-(moving?(reversing?34:26):32)*dt);
+      walkVX+=(targetX-walkVX)*response;
+      walkVZ+=(targetZ-walkVZ)*response;
+      dx=walkVX*dt;dz=walkVZ*dt;
 
       // Keep a sprint from jumping completely across a thin obstacle on a slow frame.
-      const steps = Math.max(1,Math.ceil(speed*dt/PLAYER_RADIUS));
+      const steps = Math.max(1,Math.ceil(Math.hypot(dx,dz)/PLAYER_RADIUS));
       dx /= steps;
       dz /= steps;
       for (let step=0; step<steps; step++) {
@@ -263,6 +269,7 @@ export function createControls(camera, domElement, bounds) {
 
   /** Set spawn position/yaw from the plan. @param {[number,number]} pos @param {number} yawDeg */
   function setSpawn(pos, yawDeg) {
+    walkVX=walkVZ=0;
     camera.position.set(pos[0], EYE_HEIGHT, pos[1]);
     camera.rotation.set(0, THREE.MathUtils.degToRad(yawDeg), 0);
   }
@@ -272,6 +279,7 @@ export function createControls(camera, domElement, bounds) {
    * hand it back on exit.
    * @param {boolean} v */
   function setEnabled(v) {
+    walkVX=walkVZ=0;
     enabled=v;
     controls.enabled=enabled && !isInputBlocked();
     gait.amplitude=0;

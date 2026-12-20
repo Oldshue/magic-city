@@ -23,13 +23,14 @@ export async function initDetective(ctx, root) {
   investigation.subscribe(value => { caseSnapshot = value; if (active) publishWaypoints(); });
   let open = false;
   let active = false;
+  let tracking = false;
   let nextHud = 0;
   const ui = document.createElement('section');
   ui.id = 'mc-case-ui';
-  ui.innerHTML = `<div id="mc-case-hud" hidden><small>CASE 01 / THE LAST TRAIN OUT</small><strong id="mc-case-objective"></strong><span id="mc-case-distance"></span><button id="mc-journal-button" type="button">J · Case journal</button></div><div id="mc-case-dialog" role="dialog" aria-modal="true" aria-labelledby="mc-case-heading" hidden><article><small id="mc-case-kicker">DETECTIVE'S NOTEBOOK · 1929</small><h2 id="mc-case-heading"></h2><figure id="mc-case-portrait" hidden><img width="1254" height="1254" alt="Worn archival portrait of Samuel Price, the missing railway clerk"><figcaption>Samuel Price · missing railway clerk</figcaption></figure><p id="mc-case-copy"></p><div id="mc-case-choices"></div><button id="mc-case-close" type="button">Return to the streets · Escape</button></article></div>`;
+  ui.innerHTML = `<div id="mc-case-hud" hidden><small>CASE 01 / THE LAST TRAIN OUT</small><strong id="mc-case-objective"></strong><span id="mc-case-distance"></span></div><button id="mc-journal-button" type="button" hidden aria-label="J · Case journal">J · Journal</button><div id="mc-case-dialog" role="dialog" aria-modal="true" aria-labelledby="mc-case-heading" hidden><article><small id="mc-case-kicker">DETECTIVE'S NOTEBOOK · 1929</small><h2 id="mc-case-heading"></h2><figure id="mc-case-portrait" hidden><img width="1254" height="1254" alt="Worn archival portrait of Samuel Price, the missing railway clerk"><figcaption>Samuel Price · missing railway clerk</figcaption></figure><p id="mc-case-copy"></p><div id="mc-case-choices"></div><button id="mc-case-close" type="button">Return to the streets · Escape</button></article></div>`;
   root.appendChild(ui);
   const style = document.createElement('style');
-  style.textContent = `#mc-case-ui{font-family:Georgia,serif;color:#ebdfbf}#mc-case-ui [hidden]{display:none!important}#mc-case-hud{position:fixed;inset-block-start:105px;left:28px;width:min(320px,calc(100vw - 56px));padding:18px;border-left:2px solid #c49a51;background:linear-gradient(90deg,rgba(12,15,14,.9),rgba(12,15,14,.6));z-index:7;pointer-events:auto}#mc-case-hud small{font:10px Arial,sans-serif;letter-spacing:2px;color:#c49a51}#mc-case-hud strong{display:block;margin:9px 0;font-size:18px;font-weight:normal}#mc-case-distance{display:block;font-size:12px;color:#cfc0a0}#mc-case-ui button{font:13px Georgia,serif;border:1px solid #8d754d;background:#171e1b;color:#ebdfbf;padding:11px 14px;cursor:pointer;text-align:left}#mc-journal-button{margin-block-start:12px}#mc-case-dialog{position:fixed;inset:0;z-index:25;background:rgba(3,7,8,.8);display:flex;align-items:center;justify-content:center;pointer-events:auto;padding:20px;box-sizing:border-box}#mc-case-dialog article{background:#e7ddc3;color:#252b25;border:1px solid #a58349;box-shadow:0 20px 90px #0008;max-width:620px;width:100%;max-height:85vh;overflow:auto;padding:32px;box-sizing:border-box}#mc-case-dialog h2{font-size:32px;font-weight:normal;margin:14px 0}#mc-case-dialog p{font-size:17px;line-height:1.65;white-space:pre-line}#mc-case-kicker{font:10px Arial,sans-serif;letter-spacing:2px}#mc-case-portrait{float:right;width:140px;margin:0 0 16px 20px;transform:rotate(1deg)}#mc-case-portrait img{display:block;width:100%;height:auto;box-shadow:0 4px 12px #0003}#mc-case-portrait figcaption{font:10px Georgia,serif;text-align:center;margin-block-start:7px}#mc-case-choices{clear:both;display:grid;gap:9px;margin:18px 0}#mc-case-choices button:disabled{opacity:.5;cursor:default}#mc-case-close{background:transparent!important;color:#283128!important}#mc-case-ui button:focus-visible{outline:3px solid #b47c26;outline-offset:3px}@media(max-width:600px){#mc-case-hud{inset-block-start:90px;left:14px;width:230px;padding:12px}#mc-case-hud strong{font-size:15px}#mc-case-dialog article{padding:22px}#mc-case-dialog h2{font-size:25px}}`;
+  style.textContent = `#mc-case-ui{font-family:Georgia,serif;color:#ebdfbf}#mc-case-ui [hidden]{display:none!important}#mc-case-hud{position:fixed;inset-block-start:105px;left:28px;width:min(320px,calc(100vw - 56px));padding:18px;border-left:2px solid #c49a51;background:linear-gradient(90deg,rgba(12,15,14,.9),rgba(12,15,14,.6));z-index:7;pointer-events:auto}#mc-case-hud small{font:10px Arial,sans-serif;letter-spacing:2px;color:#c49a51}#mc-case-hud strong{display:block;margin:9px 0;font-size:18px;font-weight:normal}#mc-case-distance{display:block;font-size:12px;color:#cfc0a0}#mc-case-ui button{font:13px Georgia,serif;border:1px solid #8d754d;background:#171e1b;color:#ebdfbf;padding:11px 14px;cursor:pointer;text-align:left}#mc-case-ui #mc-journal-button{position:fixed;right:20px;inset-block-start:calc(18px + env(safe-area-inset-top,0px));z-index:7;pointer-events:auto;border-radius:22px;padding:0 14px;height:42px;background:rgba(18,19,16,.62);border-color:#b69c6380;color:#f0dfb5;font:11px Georgia,serif;letter-spacing:1px;text-transform:uppercase}#mc-case-dialog{position:fixed;inset:0;z-index:25;background:rgba(3,7,8,.8);display:flex;align-items:center;justify-content:center;pointer-events:auto;padding:20px;box-sizing:border-box}#mc-case-dialog article{background:#e7ddc3;color:#252b25;border:1px solid #a58349;box-shadow:0 20px 90px #0008;max-width:620px;width:100%;max-height:85vh;overflow:auto;padding:32px;box-sizing:border-box}#mc-case-dialog h2{font-size:32px;font-weight:normal;margin:14px 0}#mc-case-dialog p{font-size:17px;line-height:1.65;white-space:pre-line}#mc-case-kicker{font:10px Arial,sans-serif;letter-spacing:2px}#mc-case-portrait{float:right;width:140px;margin:0 0 16px 20px;transform:rotate(1deg)}#mc-case-portrait img{display:block;width:100%;height:auto;box-shadow:0 4px 12px #0003}#mc-case-portrait figcaption{font:10px Georgia,serif;text-align:center;margin-block-start:7px}#mc-case-choices{clear:both;display:grid;gap:9px;margin:18px 0}#mc-case-choices button:disabled{opacity:.5;cursor:default}#mc-case-close{background:transparent!important;color:#283128!important}#mc-case-ui button:focus-visible{outline:3px solid #b47c26;outline-offset:3px}@media(max-width:600px){#mc-case-hud{inset-block-start:90px;left:14px;width:230px;padding:12px}#mc-case-hud strong{font-size:15px}#mc-case-dialog article{padding:22px}#mc-case-dialog h2{font-size:25px}}`;
   document.head.appendChild(style);
   const dialog = ui.querySelector('#mc-case-dialog');
   const portrait = ui.querySelector('#mc-case-portrait');
@@ -39,7 +40,14 @@ export async function initDetective(ctx, root) {
     open = false; dialog.hidden = true;
     ctx.interactions.block('case-dialog', false);
     ctx.controls.setInputBlocked('case-dialog', false);
-    ui.querySelector('#mc-journal-button').focus();
+    // Return keyboard control to the street so Space cannot reopen the journal.
+    const surface=document.querySelector('canvas:not(#mc-map-canvas)');
+    if(surface){
+      if(!surface.hasAttribute('tabindex'))surface.tabIndex=-1;
+      surface.focus({preventScroll:true});
+      // The drawing surface has no interactive controls of its own.
+      surface.blur();
+    }else ui.querySelector('#mc-journal-button').focus();
   }
   function present(title, copy, choices = [], showPortrait = false) {
     root.dispatchEvent(new CustomEvent('magic-city:modal-open'));
@@ -58,6 +66,12 @@ export async function initDetective(ctx, root) {
     }
     (options.querySelector('button:not(:disabled)') || ui.querySelector('#mc-case-close')).focus();
   }
+  function trackCase(enabled) {
+    tracking = enabled;
+    ui.querySelector('#mc-case-hud').hidden = !enabled;
+    nextHud = 0;
+    close();
+  }
   function journal() {
     if (!active || (!open && ctx.controls.isInputBlocked())) return;
     const state = investigation.snapshot();
@@ -71,7 +85,10 @@ export async function initDetective(ctx, root) {
     if (state.testimony.includes('porter-identification')) lines.push('Bell identified Vale from the freight docket.');
     if (state.testimony.includes('singer-identification')) lines.push('Mercer identified Vale from the hotel carbon copy.');
     if (state.outcome) lines.push(`\nCASE RESULT\n${state.outcome.text}`);
-    present('Case journal', lines.join('\n'), state.outcome ? [{text:'Reopen the case',action:()=>{investigation.reset();close();}}] : [], true);
+    const choices = state.outcome
+      ? [{text:'Reopen the case',action:()=>{investigation.reset();trackCase(true);}}]
+      : [{text:tracking ? 'Explore without objectives' : 'Track the case',action:()=>trackCase(!tracking)}];
+    present('Case journal', lines.join('\n'), choices, true);
   }
   function witness(item, response = item.introduction) {
     present(item.name, response, item.choices.map(choice=>({text:choice.text,disabled:!investigation.has(choice.requires),action:()=>{const answer=investigation.say(item.id,choice.id);if(answer)witness(item,answer);}})));
@@ -132,7 +149,7 @@ export async function initDetective(ctx, root) {
   }
   function tick(time) {
     requestAnimationFrame(tick);
-    if(!active || time<nextHud)return;nextHud=time+150;
+    if(!active || !tracking || time<nextHud)return;nextHud=time+150;
     const next=objective();ui.querySelector('#mc-case-objective').textContent=next.text;
     if(next.position){const dx=next.position[0]-ctx.camera.position.x,dz=next.position[1]-ctx.camera.position.z;ui.querySelector('#mc-case-distance').textContent=`${Math.round(Math.hypot(dx,dz))} m · ${dz<0?'N':'S'}${dx<0?'W':'E'} · M for city map`;}
     else ui.querySelector('#mc-case-distance').textContent='Your choices are recorded in the journal.';
@@ -147,7 +164,7 @@ export async function initDetective(ctx, root) {
       const buttons=[...dialog.querySelectorAll('button:not(:disabled)')];const i=buttons.indexOf(document.activeElement);e.preventDefault();buttons[(i+(e.shiftKey?-1:1)+buttons.length)%buttons.length].focus();
     }
   },true);
-  root.addEventListener('magic-city:play',()=>{active=true;publishWaypoints();ui.querySelector('#mc-case-hud').hidden=false;present(RAILWAY_CASE.title,restored ? 'Your notebook survived the night. Evidence and testimony from your previous investigation are waiting in the case journal.' : RAILWAY_CASE.introduction,[{text:restored ? 'Continue the case · return to Terminal Station' : 'Take the case · begin at Terminal Station',action:()=>{ctx.controls.setSpawn([-420,-128],0);close();}},{text:'Explore the city first',action:close}], true);},{once:true});
+  root.addEventListener('magic-city:play',()=>{active=true;publishWaypoints();ui.querySelector('#mc-journal-button').hidden=false;present(RAILWAY_CASE.title,restored ? 'Your notebook survived the night. Evidence and testimony from your previous investigation are waiting in the case journal.' : RAILWAY_CASE.introduction,[{text:restored ? 'Continue the case · return to Terminal Station' : 'Take the case · begin at Terminal Station',action:()=>{ctx.controls.setSpawn([-420,-128],0);trackCase(true);}},{text:'Explore the city first',action:()=>trackCase(false)}], true);},{once:true});
   requestAnimationFrame(tick);
   return investigation;
 }

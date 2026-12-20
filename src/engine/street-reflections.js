@@ -84,7 +84,16 @@ export function createStreetReflection(renderer) {
   let captured = null, capturePhase = null, face = 0, cooldown = 0;
 
   function reflect(material) {
-    material.onBeforeCompile = shader => {
+    const prepare=material.onBeforeCompile;
+    const program=material.customProgramCacheKey();
+    const architectural=material.transparent && program!=='coach-glass-4';
+    material.customProgramCacheKey=()=>program+(architectural?'|street-glazing-v3':'|street-probe-v2');
+    material.onBeforeCompile = (shader,rendererInstance) => {
+      prepare.call(material,shader,rendererInstance);
+      if(architectural)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+        float grazing = 1.0-clamp(abs(dot(normal,normalize(vViewPosition))),0.0,1.0);
+        diffuseColor.a = min(.72,diffuseColor.a+.47*grazing*grazing);
+        #include <opaque_fragment>`);
       shader.uniforms.streetEnvMap = {value:street.texture};
       shader.uniforms.streetAmount = amount;
       shader.vertexShader = 'varying vec3 vStreetWorld;\n' + shader.vertexShader.replace(

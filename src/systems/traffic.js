@@ -198,7 +198,9 @@ export function startTraffic(ctx) {
     const camera = ctx.camera?.position;
     const nearby = camera && Math.abs(camera.y) < 10
       && (camera.x-car.x)**2 + (camera.z-car.z)**2 < 39**2;
-    if (!nearby || !car.route.junction || !isOnFirstBlock(car)) {
+    // Retain detailed moving cars on side streets and beyond the first block.
+    const close = nearby && (camera.x-car.x)**2+(camera.z-car.z)**2 < (car.detail ? 24 : 20)**2;
+    if (!nearby || (!close && (!car.route.junction || !isOnFirstBlock(car)))) {
       if (car.detail) {
         car.detail.group.visible = false;
         pool.push(car.detail);
@@ -222,7 +224,7 @@ export function startTraffic(ctx) {
     detail.group.userData.yielding = car.yielding;
     detail.stopLightMat.emissiveIntensity = car.braking ? 3.0 : night ? .64 : 0;
     detail.headlightMat.emissiveIntensity = night ? 1.75 : .15;
-    for (const material of detail.reflective) material.envMapIntensity = night ? .23 : .69;
+    for (const material of detail.reflective) material.envMapIntensity = material.transparent ? (night ? .54 : 1.22) : (night ? .23 : .69);
     updateSedanWheels(detail, car.travel);
     stepSedanRide(detail.ride, dt ? (car.speed - detail.previousSpeed) / dt : 0, 0, dt);
     detail.previousSpeed = car.speed;

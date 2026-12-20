@@ -52,7 +52,7 @@ export function createCrownGuestPose(body) {
     for (let i=0;i<2;i++) {
       const [thigh,calf,foot]=legs[i];
       const sign=i===0 ? 1 : -1;
-      body.localToWorld(target.set(sign*.146,.070/body.scale.y,.357+(i===0 ? .026 : 0)));
+      body.localToWorld(target.set(sign*.106,.070/body.scale.y,.357+(i===0 ? .026 : 0)));
       target.lerp(standingFeet[i],1-seat);
       constrainLimb(thigh,calf,foot,target,null,pole);
 

@@ -30,6 +30,27 @@ async function harness(saved = null, storageDenied = false, previewStorage = nul
   return{ctx,state,root,dialog,click,move,play:()=>root.dispatchEvent(new CustomEvent('magic-city:play')),close:()=>click('Return to the streets · Escape'),dispose(){controls.dispose();dom.window.close();for(const[name,descriptor]of originals){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}assert.deepEqual(faults,[],'No uncaught UI event errors');}};
 }
 
+test('Explore hides objectives while J can resume or suspend tracking in place', async()=>{
+  const h=await harness();
+  try {
+    h.play();h.click('Explore the city first');
+    const hud=document.querySelector('#mc-case-hud');
+    const button=document.querySelector('#mc-journal-button');
+    assert.equal(hud.hidden,true);
+    assert.equal(button.closest('[hidden]'),null);
+    h.move(14,26);
+    document.dispatchEvent(new document.defaultView.KeyboardEvent('keydown',{code:'KeyJ'}));
+    assert.equal(h.dialog.hidden,false);
+    h.click('Track the case');
+    assert.equal(hud.hidden,false);
+    assert.equal(h.ctx.camera.position.x,14);
+    assert.equal(h.ctx.camera.position.z,26);
+    button.click();h.click('Explore without objectives');
+    assert.equal(hud.hidden,true);
+    assert.equal(h.ctx.controls.isInputBlocked(),false);
+  } finally {h.dispose();}
+});
+
 test('real case UI gates choices, records evidence, blocks movement and composes a proven verdict',async()=>{
   const h=await harness();
   try{

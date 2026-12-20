@@ -21,7 +21,7 @@ import {chromium} from 'playwright';
 
 // Exercise the actual static game in an isolated Chrome profile on the mini.
 // Fulfill only game assets from this worktree. No server or external traffic.
-test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/mac[- ]?mini/i.test(hostname()),timeout:260000},async()=>{
+test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/mac[- ]?mini/i.test(hostname()),timeout:390000},async()=>{
   const out='artifacts/pass1-play';
   await mkdir(out,{recursive:true});
   const report={host:hostname(),started:new Date().toISOString(),errors:[],external:[],checks:[],bootMs:[]};
@@ -114,14 +114,28 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
   await page.addInitScript(()=>document.addEventListener('magic-city:ready',e=>{document.world=e.detail;document.gameCanvas=e.target;},true));
   const key=page.keyboard;
   const prompt=text=>page.locator('#mc-read-prompt').filter({hasText:text}).waitFor();
-  const start=async()=>{
+  const start=async(explore=false)=>{
     const began=performance.now();
     await page.goto(origin+'/',{timeout:45000});
     await page.waitForFunction(()=>!!document.world,null,{timeout:45000});
     report.bootMs.push(Math.round(performance.now()-began));
     assert.ok(await page.evaluate(()=>document.world.getStreetPressure()),'Police and driving must initialize. '+report.errors.join(' '));
     await page.locator('#mc-title-click').click();
-    await page.getByRole('button',{name:/^(Take|Continue) the case/}).click();
+    if(explore){
+      await page.getByRole('button',{name:'Explore the city first'}).click();
+      assert.equal(await page.locator('#mc-case-hud').isVisible(),false);
+      assert.equal(await page.locator('#mc-journal-button').isVisible(),true);
+      await key.press('j');
+      await page.getByRole('button',{name:'Track the case'}).click();
+      assert.equal(await page.locator('#mc-case-hud').isVisible(),true);
+      await key.press('j');
+      await page.getByRole('button',{name:'Explore without objectives'}).click();
+      assert.equal(await page.locator('#mc-case-hud').isVisible(),false);
+      await key.press('m');
+      await page.locator('#mc-map-overlay').waitFor({state:'visible'});
+      await key.press('m');
+      await page.locator('#mc-map-overlay').waitFor({state:'hidden'});
+    }else await page.getByRole('button',{name:/^(Take|Continue) the case/}).click();
   };
   const sample=ms=>page.evaluate(ms=>new Promise(done=>{
     const w=document.world,c=w.camera,p=c.position.clone();
@@ -358,7 +372,7 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
     const pass3=new Map();
     pass3.set('01-golden-hour-20th.jpg',captures.get('01-golden-hour-20th.jpg'));
     pass3.set('03-night-rain-street.jpg',captures.get('02-night-rain-street.jpg'));
-    await start();
+    await start(true);
     await page.evaluate(()=>{const w=document.world;w.setWeather('clear');w.setPhase(.69);w.setSpawn(-5.1,61,0);});
     await page.waitForTimeout(650);
     // Wait for the actual animated performer before capturing the shoulder view.
@@ -392,6 +406,11 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
       });
       assert.ok(afterDrift.driving && afterDrift.braking && Math.abs(afterDrift.slip)>.5 && afterDrift.speed>3,JSON.stringify(afterDrift));
       assert.doesNotMatch(afterDrift.prompt||'',/GETTING IN|PARKING/);
+      assert.equal(await page.locator('#mc-case-hud').isVisible(),false);
+      assert.equal(await page.locator('#mc-case-dialog').isVisible(),false);
+      assert.deepEqual(jpegSize(driftFrame),[1920,1080]);
+      // Keep the independently captured drift in 04-driving-drift-rain.jpg.
+      // Only the standalone shots command owns the four close-ups.
       report.afterDrift=afterDrift;
       pass3.set('04-driving-drift-rain.jpg',driftFrame);
     }finally{await key.up('Space');await key.up('d');await key.up('w');}
@@ -457,11 +476,33 @@ test('Pass 1 Chrome walking, rainy driving, drift and pursuit at 1080p',{skip:!/
     await writeFile(output+'/moving-dusk.json',JSON.stringify(report.fourth,null,2));
     await writeFile(output+'/revision.json',JSON.stringify(audit,null,2));
     console.log('Verified standard captures',JSON.stringify({shots:report.shots,errors:report.errors}));
+    // Exercise the standalone CLI in a separate process and output directory.
+    // Never replace the operator's four .shots files during regression tests.
+    const action='.shots/04-driving-physics-action.jpg';
+    const priorAction=existsSync(action)?hash(await readFile(action)):null;
+    // Release the first WebGL context and animation loop before benchmarking the next drive.
+    await browser.close();
+    const beganCapture=Date.now();
+    execFileSync('npm',['run','shots','--','artifacts/pass4-check'],{stdio:'inherit',timeout:150000});
+    const evidence=JSON.parse(await readFile('artifacts/pass4-check/pass4.json','utf8'));
+    assert.ok(Date.parse(evidence.verifiedAt)>=beganCapture && evidence.fps>=50,JSON.stringify({time:evidence.verifiedAt,fps:evidence.fps}));
+    for(const frame of ['01-closeup-npcs','02-closeup-cars','03-closeup-windows','04-driving-physics-action','05-ford-tudor','05-ford-tudor-rear','06-traffic-sedan','06-traffic-sedan-rear','07-shopper']){
+      const bytes=await readFile('artifacts/pass4-check/'+frame+'.jpg');
+      assert.deepEqual(jpegSize(bytes),[1920,1080]);
+      assert.equal(hash(bytes),evidence.shots[frame],frame);
+    }
+    for(const vehicle of ['05-ford-tudor','05-ford-tudor-rear','06-traffic-sedan','06-traffic-sedan-rear']){
+      const v=evidence[vehicle];
+      assert.ok(v.spare&&v.wheel&&v.plate&&v.panes>=3&&v.metal>0,vehicle);
+    }
+    assert.ok(evidence.pairCount>0&&evidence.shopper.resumed&&evidence.shopper.glance>.95&&evidence.shopper.speed===0);
+    assert.ok(evidence.before.driving&&evidence.after.driving&&Math.abs(evidence.after.slip)>.5);
+    if(priorAction)assert.equal(hash(await readFile(action)),priorAction);
   }catch(e){report.failure=e.message;report.state=await page.evaluate(()=>({prompt:document.querySelector('#mc-read-prompt')?.textContent,pressure:document.world?.getStreetPressure(),pos:document.world?.camera.position.toArray()})).catch(()=>null);await page.screenshot({path:out+'/failure.png'}).catch(()=>{});throw e;}
   finally{
     report.finished=new Date().toISOString();
     await writeFile(out+'/report.json',JSON.stringify(report,null,2));
     console.log('Rendered acceptance',JSON.stringify(report));
-    await browser.close();
+    if(browser.isConnected())await browser.close();
   }
 });

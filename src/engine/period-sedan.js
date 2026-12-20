@@ -138,7 +138,12 @@ function upholsteredBenches() {
       welt.push(bar([x,.938,z+.17],[x,.936,z+.501],.0035,5));
       welt.push(bar([x,.874,z+.162],[x,1.15,z+.135],.0045,6));
     }
-    welt.push(bar([-width*.91,.891,z+.558],[width*.91,.891,z+.558],.008,8));
+    welt.push(bar([-width*.91,.891,z+.558],[width*.91,.891,z+.558],.008,8),
+      bar([-width*.89,1.224,z+.118],[width*.89,1.224,z+.118],.006,8));
+    for(let i=-3;i<=3;i++){
+      const x=i*width*.249;
+      welt.push(new THREE.SphereGeometry(.014,8,5).scale(1,1,.6).translate(x,1.075,z+.159));
+    }
   }
   for (const geometry of broadcloth) {
     const {position,uv} = geometry.attributes;
@@ -168,9 +173,16 @@ export function buildPeriodSedan(bodyColor, environment, {whitewall = false, pow
   const whitewallMaterial = new THREE.MeshStandardMaterial({color:0xc7bda3, roughness:0.86});
   const roofMaterial = new THREE.MeshStandardMaterial({color:0x252525, roughness:0.93});
   const glassMaterial = new THREE.MeshPhysicalMaterial({
-    color:0xa5bcc3, opacity:0.29, roughness:0.23, metalness:0.20, clearcoat:0.7,
-    transparent:true, depthWrite:false, side:THREE.DoubleSide, envMap:environment, envMapIntensity:0.8,
+    color:0x526863, opacity:.23, roughness:.095, metalness:.08, clearcoat:1, clearcoatRoughness:.075,
+    transparent:true, depthWrite:false, side:THREE.DoubleSide, forceSinglePass:true, envMap:environment, envMapIntensity:1.32,
   });
+  glassMaterial.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float edge = pow(1.0-clamp(abs(dot(normal,normalize(vViewPosition))),0.0,1.0),3.0);
+      diffuseColor.a = min(.78,diffuseColor.a + .54*edge);
+      #include <opaque_fragment>`);
+  };
+  glassMaterial.customProgramCacheKey=()=> 'coach-glass-4';
   const headlightMat = new THREE.MeshStandardMaterial({color:0xe3d3b4, emissive:0xffdb9f, roughness:0.36, emissiveIntensity:0.22});
   const stopLightMat = new THREE.MeshStandardMaterial({color:0x681511, emissive:0xd83618, roughness:0.31, emissiveIntensity:0});
   const tudor = configuration === FORD_TUDOR;
@@ -200,12 +212,32 @@ export function buildPeriodSedan(bodyColor, environment, {whitewall = false, pow
     spare.rotation.y = Math.PI / 2;
     chassis.add(spare);
   }
+  fitRegistration(chassis,tudor,metal);
   group.userData.model = tudor ? 'Ford Tudor' : 'Long sedan';
   return {
     ...body, group, chassis, axles, wheels, configuration,
     ride:createSedanRide(configuration), steeringAngle:0,
     headlightMat, stopLightMat, reflective:[paint,enamel,metal,glassMaterial],
   };
+}
+
+let plateMaterial;
+function fitRegistration(chassis,tudor,metal) {
+  if(!plateMaterial){
+    const canvas=document.createElement('canvas');canvas.width=384;canvas.height=156;
+    const ink=canvas.getContext('2d');
+    ink.fillStyle='#192d29';ink.fillRect(0,0,384,156);
+    ink.strokeStyle=ink.fillStyle='#f4e2b0';ink.lineWidth=5;ink.strokeRect(7,7,370,142);
+    ink.textAlign='center';ink.font='bold 39px Georgia';ink.fillText('ALA 1929',192,49);
+    ink.font='bold 82px Georgia';ink.fillText('1–2847',192,129);
+    for(const x of [33,351]){ink.beginPath();ink.arc(x,29,7,0,Math.PI*2);ink.fill();}
+    const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;map.anisotropy=4;
+    plateMaterial=new THREE.MeshStandardMaterial({map,roughness:.47,emissiveMap:map,emissive:0xffffff,emissiveIntensity:.12});
+  }
+  const x=tudor?-.519:0,y=tudor?.689:.482,z=tudor?-1.89:-2.413;
+  batch(chassis,[box(x,y,z,.36,.151,.019),box(x,y,z+.087,.053,.048,.171)],metal);
+  const plate=new THREE.Mesh(new THREE.PlaneGeometry(.349,.142),plateMaterial);
+  plate.name='ALA 1929';plate.rotation.y=Math.PI;plate.position.set(x,y,z-.011);chassis.add(plate);
 }
 
 function buildLargeSedanBody(chassis, materials, powered, environment) {
@@ -218,7 +250,8 @@ function buildLargeSedanBody(chassis, materials, powered, environment) {
     loft([[0.354,0.776,0.50,1.10],[0.48,0.72,0.54,1.10]]),
     loft([[0.22,0.65,0.55,1.15],[0.38,0.66,0.53,1.14],[1.10,0.57,0.55,1.09],[1.98,0.47,0.58,1.055],[2.07,0.45,0.60,1.04]]),
   ];
-  const vinylRoof = loft([[-2.04,0.57,1.62,1.69],[-1.85,0.67,1.675,1.78],[-1.35,0.74,1.70,1.81],[-0.26,0.70,1.70,1.80],[0.04,0.63,1.66,1.75],[0.13,0.59,1.665,1.71]]);
+  const vinylRoof = loft([[-1.984,.536,1.585,1.66],[-1.925,.631,1.615,1.751],[-1.813,.696,1.637,1.804],[-1.515,.733,1.652,1.836],[-1.04,.748,1.658,1.849],[-.63,.741,1.658,1.842],[-.22,.704,1.65,1.823],[.056,.653,1.632,1.779],[.135,.612,1.646,1.719]]);
+  body.push(loft([[-1.943,.605,1.578,1.656],[-1.812,.679,1.604,1.682],[-.65,.725,1.638,1.715],[.092,.634,1.615,1.696]]));
   const dark = [box(0,0.45,-0.05,1.19,0.12,4.21), box(0,0.82,2.076,0.83,0.51,0.05)];
   const trim = [];
   const glass = [];
@@ -278,7 +311,10 @@ function buildLargeSedanBody(chassis, materials, powered, environment) {
   for (const angle of [Math.PI/6, Math.PI*5/6, -Math.PI/2]) {
     spokes.push(bar([0,0,.011],[Math.cos(angle)*.144,Math.sin(angle)*.144,0],.010));
   }
-  batch(steeringWheel,[rim],roofMaterial);
+  // Polished wood rim, nickel horn ring and a raised center button.
+  spokes.push(new THREE.TorusGeometry(.104,.0038,6,36).translate(0,0,-.009),
+    new THREE.TorusGeometry(.034,.004,6,24).translate(0,0,-.019));
+  batch(steeringWheel,[rim,new THREE.SphereGeometry(.027,16,8).scale(1,1,.45).translate(0,0,-.02)],panelWood);
   batch(steeringWheel,spokes,metal);
   trim.push(bar([0.35,1.23,0.145], [0.35,1.04,0.46], 0.017));
   const accessDoors = {};
@@ -297,7 +333,21 @@ function buildLargeSedanBody(chassis, materials, powered, environment) {
     trim.push(bar([x * 1.103, .442, -1.23], [x * 1.103, .442, 1.07], .009, 8));
     pane(glass,body,[[x*.835,1.09,-.695],[x*.77,1.09,-1.90],
       [x*.64,1.67,-1.80],[x*.71,1.68,-.660]]);
-    trim.push(bar([x*.841,1.057,-.689],[x*.81,1.057,-1.92],.011));
+    // Coachbuilt quarter panels, substantial door posts and a continuous drip rail.
+    const quarter=[[x*.823,1.046,-1.634],[x*.771,1.046,-1.916],[x*.646,1.657,-1.826],[x*.681,1.659,-1.524]];
+    body.push(panel(side>0?quarter:quarter.reverse()),
+      bar([x*.831,1.045,-.674],[x*.71,1.671,-.645],.046,10),
+      bar([x*.77,1.045,-1.903],[x*.643,1.63,-1.814],.059,10),
+      bar([x*.75,1.073,.348],[x*.616,1.649,.077],.041,10));
+    trim.push(bar([x*.841,1.057,-.689],[x*.81,1.057,-1.92],.011),
+      bar([x*.843,1.105,-.713],[x*.724,1.638,-.686],.009),
+      bar([x*.832,1.087,-1.634],[x*.686,1.641,-1.523],.009),
+      bar([x*.69,1.66,-1.807],[x*.747,1.68,-.65],.012),
+      bar([x*.747,1.68,-.65],[x*.648,1.658,.092],.012));
+    for(const axle of [FRONT_AXLE_Z,REAR_AXLE_Z]) {
+      // Line the upper wheel arch without extending a solid disc below the axle.
+      dark.push(new THREE.CircleGeometry(.449,26,0,Math.PI).rotateY(x*Math.PI/2).translate(x*.707,.412,axle));
+    }
     trim.push(bar([x*.81,.975,-1.53],[x*.81,.975,-1.38],.014));
 
     const door = new THREE.Group();
@@ -339,6 +389,13 @@ function buildLargeSedanBody(chassis, materials, powered, environment) {
       bar([x*.748,1.038,-.200],[x*.748,1.038,-.084],.014, 10),
       bar([x*.748,1.038,-.084],[x*.788,1.038,-.061],.012, 8),
       bar([x*.769,.834,-.433],[x*.769,.821,-.161],.018));
+    fittings.push(bar([x*.858,1.11,-.61],[x*.735,1.635,-.587],.008),
+      bar([x*.735,1.635,-.587],[x*.645,1.625,.065],.008),
+      bar([x*.645,1.625,.065],[x*.781,1.119,.315],.008));
+    for(const y of [.692,.985]) fittings.push(bar([x*.79,y,.322],[x*.79,y+.064,.322],.016,9));
+    if(side>0) fittings.push(bar([.771,1.108,.279],[.954,1.245,.27],.011,9),
+      new THREE.SphereGeometry(.075,18,10).scale(1,1,.23).rotateY(-.31).translate(.961,1.253,.27),
+      new THREE.TorusGeometry(.073,.006,6,24).rotateY(-.31).translate(.961,1.253,.27));
     const doorPosition = door.position;
     const relative = pieces => pieces.map(piece=>piece.translate(-doorPosition.x,-doorPosition.y,-doorPosition.z));
     batch(door,relative(skin.concat(frame)),paint);
@@ -356,7 +413,29 @@ function buildLargeSedanBody(chassis, materials, powered, environment) {
   const windshield = powered ? buildWindshield(chassis,windshieldCorners,{
     pivots:[.337,-.337], inner:.208, outer:.475, park:-.715, far:.715, strokeSeconds:.84,
   },materials) : null;
-  pane(glass, body, [[.77,1.10,-1.90],[-.77,1.10,-1.90],[-.64,1.67,-1.80],[.64,1.67,-1.80]]);
+  // The rear light is inset into a painted coach back, above the luggage deck.
+  body.push(loft([[-1.951,.665,1.004,1.215],[-1.902,.758,1.018,1.224],[-1.807,.752,1.026,1.197]]));
+  for(const s of [-1,1]) {
+    const flank=[[s*.514,1.18,-1.918],[s*.774,1.056,-1.909],[s*.651,1.656,-1.824],[s*.481,1.62,-1.838]];
+    body.push(panel(s>0?flank.reverse():flank));
+  }
+  pane(glass,body,[[.52,1.213,-1.916],[-.52,1.213,-1.916],[-.481,1.606,-1.84],[.481,1.606,-1.84]],.034);
+  trim.push(bar([-.519,1.209,-1.949],[.519,1.209,-1.949],.009),bar([-.483,1.606,-1.874],[.483,1.606,-1.874],.009));
+  for(const s of [-1,1]) trim.push(bar([s*.519,1.209,-1.949],[s*.483,1.606,-1.874],.009));
+  // Spare in a lacquered metal cover with a rolled nickel bead.
+  dark.push(new THREE.TorusGeometry(.305,.075,10,36).translate(0,.884,-2.273));
+  body.push(new THREE.SphereGeometry(.337,32,16).scale(1,1,.263).translate(0,.884,-2.286));
+  trim.push(new THREE.TorusGeometry(.331,.015,8,40).translate(0,.884,-2.342),
+    new THREE.TorusGeometry(.296,.005,6,36).translate(0,.884,-2.335),
+    new THREE.SphereGeometry(.071,16,10).scale(1,1,.37).translate(0,.884,-2.374),
+    new THREE.CylinderGeometry(.042,.045,.033,18).translate(0,1.124,2.066),
+    bar([0,1.128,2.066],[0,1.208,2.082],.012,9));
+  for(const s of [-1,1]) {
+    trim.push(bar([0,1.197,2.084],[s*.067,1.231,2.019],.008,7),
+      bar([s*.522,.41,-2.28],[s*.522,.644,-2.289],.031,10),
+      new THREE.SphereGeometry(.079,16,10).scale(1,1,.73).translate(s*.66,.684,-2.207),
+      new THREE.TorusGeometry(.065,.011,8,26).translate(s*.66,.684,-2.252));
+  }
   trim.push(bar([0,1.105,.354],[0,1.664,.081],.019));
   const radiator = [[-.455,.59,2.112],[.455,.59,2.112],[.44,1.04,2.112],[.33,1.109,2.112],[-.33,1.109,2.112],[-.44,1.04,2.112]];
   for (let i = 0; i < radiator.length; i++) trim.push(bar(radiator[i], radiator[(i + 1) % radiator.length],.027));

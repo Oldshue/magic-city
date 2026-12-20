@@ -7,7 +7,7 @@ import { createVoice, getAudio, onReady, makeNoiseBuffer, makeRng } from './audi
 import { EYE_HEIGHT, PLAYER_RADIUS } from '../engine/controls.js';
 import { applySedanRide, buildPeriodSedan, updateSedanWheels } from '../engine/period-sedan.js';
 import {
-  engineNote, carFootprintBlocked, clearCameraFraction, carWorldPoint, driverApproach, FORD_TUDOR,
+  engineNote, deflectSedan, carFootprintBlocked, clearCameraFraction, carWorldPoint, driverApproach, FORD_TUDOR,
   hitsMovingObstacle, LARGE_SEDAN, setCarBounds, sedanYawRate, stepSedanControls, stepSedanRide,
 } from '../engine/vehicle-motion.mjs';
 import {
@@ -16,6 +16,7 @@ import {
 import { createDriverPerformer } from '../engine/driver-performer.js';
 import { DOOR_OPEN_ANGLE, doorAngle, ENTRY, exitMotion } from '../engine/vehicle-access.js';
 import { createStreetContact, ROAD_HEIGHT, SIDEWALK_HEIGHT } from '../engine/street-layout.js';
+import { createTrackContact } from '../engine/street-details.js';
 import { createVehicleShadowBatch } from '../engine/vehicle-shadows.js';
 
 const PHYSICS_STEP = 0.025;
@@ -81,6 +82,7 @@ export function startDriving(ctx) {
   const controls = ctx.controls || { setEnabled() {}, getColliderBoxes() { return EMPTY_BOXES; } };
   const bounds = plan.bounds;
   const exteriorNear = camera.near;
+  const trackContact=createTrackContact(plan.streetcarLines);
   const tyreContacts = new Map([
     [LARGE_SEDAN,createStreetContact(scene,LARGE_SEDAN.tyreRadius,.042)],
     [FORD_TUDOR,createStreetContact(scene,FORD_TUDOR.tyreRadius,.034)],
@@ -258,7 +260,12 @@ export function startDriving(ctx) {
     for(let side=-1;side<=1;side+=2){
       const lateral=side*cfg.halfTrack;
       const x=car.x+c*lateral,z=car.z-s*lateral;
-      if(car.braking)motorFx.glow(x-c*lateral*.26-s*cfg.halfLength,.71,z+s*lateral*.26-c*cfg.halfLength,1.75,1.28,2.7,.022,.009,.78);
+      if(car.braking && (cfg!==FORD_TUDOR || side===1)){
+        const ford=cfg===FORD_TUDOR;
+        bulb.set(ford?.629:side*.66,ford?.736:.684,ford?-1.798:-2.268);
+        car.chassis.localToWorld(bulb);
+        motorFx.glow(bulb.x,bulb.y,bulb.z,.69,.56,1.65,.046,.016,.48);
+      }
       const slip=Math.min(1,Math.abs(car.slip)/2.4);
       for(let i=0;i<10;i++){
         const a=(motorTime*1.7+i*.1)%1;
@@ -655,7 +662,7 @@ export function startDriving(ctx) {
       const x = car.x + wheel.x * cosine + wheel.z * sine;
       const z = car.z - wheel.x * sine + wheel.z * cosine;
       const yaw = car.heading + wheel.holder.rotation.y;
-      const height = car.tyreContact(x,z,yaw) - ROAD_HEIGHT;
+      const height = Math.max(car.tyreContact(x,z,yaw) - ROAD_HEIGHT,trackContact(x,z));
       const previous = car.ride.support[i];
       rise += Math.max(0, height - previous);
       curb ||= (height > CURB_MID_HEIGHT) !== (previous > CURB_MID_HEIGHT);
@@ -669,7 +676,9 @@ export function startDriving(ctx) {
       playCurbThud(Math.abs(car.speed));
       car.curbCooldown = 0.12;
     }
-    const resistance = Math.exp(-0.78 * rise);
+    // Crossing at a shallow angle loads one side first and costs less forward speed.
+    const sideLoad=Math.abs(car.ride.support[0]+car.ride.support[1]-car.ride.support[2]-car.ride.support[3]);
+    const resistance = Math.exp(-rise*(.68-.36*clamp(sideLoad/.14,0,1)));
     car.speed *= resistance;
     car.vx *= resistance;
     car.vz *= resistance;
@@ -711,15 +720,14 @@ export function startDriving(ctx) {
     car.vx += (fx * car.speed + fz * lateral - car.vx) * grip;
     car.vz += (fz * car.speed - fx * lateral - car.vz) * grip;
 
-    const impactSpeed = Math.abs(car.speed);
-    let collided = false;
+    let impactSpeed = 0, collided = false;
     const travelX=car.vx*dt;
     const clearX=pedestrianTravelFraction(pedestrians,car.x,car.z,car.heading,travelX,0,config);
     const nx=car.x+travelX*clearX;
     if (!carFootprintBlocked(boxes,nx,car.z,car.heading,config) && !carFootprintBlocked(vehicles,nx,car.z,car.heading,config)) {
       car.x = clamp(nx, bounds.minX, bounds.maxX);
     } else {
-      collided = true; car.vx = 0; car.speed *= 0.25;
+      collided = true; impactSpeed = deflectSedan(car,1,0);
     }
     const travelZ=car.vz*dt;
     const clearZ=pedestrianTravelFraction(pedestrians,car.x,car.z,car.heading,0,travelZ,config);
@@ -727,14 +735,14 @@ export function startDriving(ctx) {
     if (!carFootprintBlocked(boxes,car.x,nz,car.heading,config) && !carFootprintBlocked(vehicles,car.x,nz,car.heading,config)) {
       car.z = clamp(nz, bounds.minZ, bounds.maxZ);
     } else {
-      collided = true; car.vz = 0; car.speed *= 0.25;
+      collided = true; impactSpeed = Math.max(impactSpeed,deflectSedan(car,0,1));
     }
     if (clearX<1 || clearZ<1) {
       car.speed=0;car.vx=0;car.vz=0;
       car.braking=true;
       car.crossingYield=true;
     }
-    if (collided || clearX<1 || clearZ<1) car.drift=car.slip=0;
+    if (clearX<1 || clearZ<1) car.drift=car.slip=0;
     if (collided && impactSpeed>1.5) {
       kickCamera(chase,impactSpeed*.012);
       if(car.curbCooldown<=0){playCurbThud(impactSpeed);playVehicleSound('latch');car.curbCooldown=.15;}
@@ -759,7 +767,7 @@ export function startDriving(ctx) {
     car.crossingYield=false;
     // Screen-right steering turns toward local -X on a +Z-facing car.
     const steer = exitRequested ? 0 : -input.steer;
-    const steps = Math.ceil(dt / PHYSICS_STEP);
+    const steps = Math.ceil(Math.max(dt / PHYSICS_STEP,Math.abs(car.speed)*dt/.145));
     for (let i = 0; i < steps; i++) {
       stepDriving(car,input.throttle,steer,dt/steps,boxes,vehicles,pedestrians);
     }
@@ -768,7 +776,7 @@ export function startDriving(ctx) {
       if (!wasYielding && speedBefore>2) playVehicleSound('brake');
     }
     if(car.braking&&!wasBraking&&speedBefore>2&&!car.crossingYield){playVehicleSound('brake');playCurbThud(speedBefore);}
-    car.stopLightMat.emissiveIntensity=car.braking ? 10.2 : car.spotLights[0]?.intensity ? .86 : 0;
+    car.stopLightMat.emissiveIntensity=car.braking ? 6.4 : car.spotLights[0]?.intensity ? .86 : 0;
     car.group.userData.crossingYield=car.crossingYield;
     car.group.userData.speed=car.speed;
     car.group.userData.slip=car.slip;
@@ -950,7 +958,7 @@ export function startDriving(ctx) {
         c.headlightMat.emissiveIntensity = on ? 2.0 : 0.18;
         c.dialInk.emissiveIntensity = on ? .45 : .045;
         c.stopLightMat.emissiveIntensity = c.braking ? 3.2 : on ? 0.75 : 0;
-        for (const material of c.reflective) material.envMapIntensity = night ? 0.22 : 0.75;
+        for (const material of c.reflective) material.envMapIntensity = material.transparent ? (night ? .58 : 1.32) : (night ? .22 : .75);
       }
       updateEngineAudio();
 

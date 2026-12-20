@@ -20,6 +20,15 @@ function fender(x, stations) {
       indices.push(a,a+count,a+1,a+1,a+count,a+count+1);
     }
   }
+  // Turn the exposed edges under the wing and close both ends so daylight
+  // cannot show through the thin outer sheet above the tyre.
+  const n=positions.length/3;
+  for(let i=0;i<n;i++)positions.push(positions[i*3],positions[i*3+1]-.026,positions[i*3+2]);
+  const faces=indices.length;
+  for(let i=0;i<faces;i+=3)indices.push(n+indices[i],n+indices[i+2],n+indices[i+1]);
+  function fold(a,b){indices.push(a,b,b+n,a,b+n,a+n);}
+  for(let i=0;i<n-count;i+=count){fold(i+count,i);fold(i+count-1,i+2*count-1);}
+  for(let i=0;i<count-1;i++){fold(i,i+1);fold(n-count+i+1,n-count+i);}
   return surface(positions,indices);
 }
 
@@ -62,6 +71,10 @@ function buildTudorDoor(chassis, side, materials) {
   for (const y of [.714,1.073]) {
     fittings.push(bar([side*.613,y,.202],[side*.613,y+.043,.202],.020,8));
   }
+  fittings.push(bar([side*.668,1.163,-.587],[side*.613,1.686,-.581],.008),
+    bar([side*.613,1.686,-.581],[side*.553,1.678,.128],.008));
+  if(side>0) fittings.push(bar([.6,1.135,.185],[.762,1.261,.19],.011),
+    new THREE.SphereGeometry(.067,16,10).scale(1,1,.24).rotateY(-.29).translate(.767,1.264,.19));
   const local = parts=>parts.map(g=>g.translate(-pivot.position.x,-pivot.position.y,-pivot.position.z));
   batch(pivot,local(skin),paint);
   batch(pivot,local(trim),roofMaterial);
@@ -148,6 +161,8 @@ function tudorDashboard(chassis, materials, powered) {
   const spoke = bar([-.143,0,.009],[.143,0,.009],.008,9);
   batch(steeringWheel,[new THREE.TorusGeometry(rimRadius,.011,10,40),spoke,spoke.clone().rotateZ(Math.PI/2)],enamel);
   batch(steeringWheel,[new THREE.CylinderGeometry(.033,.033,.030,18).rotateX(Math.PI/2).translate(0,0,-.010)],roofMaterial);
+  batch(steeringWheel,[new THREE.TorusGeometry(.031,.003,6,24).translate(0,0,-.026),
+    new THREE.SphereGeometry(.018,12,7).scale(1,1,.47).translate(0,0,-.026)],metal);
   batch(chassis,[
     bar([x,y,z+.019],[x,1.026,.513],.019,12),
     bar([-.102,.607,-.117],[-.12,.952,.108],.010,10),
@@ -169,14 +184,22 @@ export function buildFordTudorBody(chassis, materials, powered) {
     loft([[-1.681,.468,1.660,1.720],[-1.534,.567,1.698,1.765],[-1.285,.614,1.704,1.779],
       [-.630,.606,1.707,1.780],[.079,.546,1.703,1.773],[.157,.513,1.690,1.752]]),
   ];
-  const leatherette = loft([[-1.541,.537,1.733,1.758],[-1.291,.572,1.761,ROOF],
-    [-.613,.562,1.766,ROOF],[.079,.515,1.754,1.787],[.139,.493,1.725,1.762]]);
+  const leatherette = loft([[-1.585,.504,1.714,1.752],[-1.493,.549,1.728,1.789],
+    [-1.291,.572,1.75,ROOF],[-.975,.583,1.757,ROOF+.017],[-.613,.569,1.757,ROOF+.012],
+    [-.205,.545,1.752,ROOF],[.079,.515,1.743,1.787],[.139,.493,1.725,1.762]]);
   const black = [box(0,.434,-.027,.997,.105,3.26),box(0,.790,1.501,.569,.426,.042)];
   const bright = [], glazing = [], seal = [], front = [], rear = [];
   const spotLights = [];
   const accessDoors = {};
   for (const side of [-1,1]) {
     const x = side * halfTrack;
+    bright.push(new THREE.TorusGeometry(.321,.009,6,32,Math.PI).rotateZ(side>0?0:Math.PI).translate(0,.875,-1.961));
+    body.push(bar([side*.661,1.112,-.632],[side*.595,1.728,-.628],.038,9),
+      bar([side*.589,1.116,.221],[side*.524,1.715,.135],.034,9));
+    bright.push(bar([side*.627,1.708,-1.34],[side*.621,1.724,-.625],.008),
+      bar([side*.621,1.724,-.625],[side*.558,1.713,.121],.008),
+      bar([side*.483,.402,-1.883],[side*.483,.575,-1.886],.021));
+    for(const axle of [frontAxleZ,rearAxleZ])black.push(new THREE.CircleGeometry(.412,22,0,Math.PI).rotateY(side*Math.PI/2).translate(side*.578,.393,axle));
     black.push(
       fender(x,[
         [frontAxleZ-.891,.423,.132],[frontAxleZ-.753,.472,.153],[frontAxleZ-.641,.559,.168],
@@ -237,6 +260,18 @@ export function buildFordTudorBody(chassis, materials, powered) {
   const rearBottom = [[-.551,1.098,-1.738],[-.521,1.324,-1.736],[.521,1.324,-1.736],[.551,1.098,-1.738]];
   const rearTop = [[-.493,1.570,-1.687],[-.466,1.677,-1.654],[.466,1.677,-1.654],[.493,1.570,-1.687]];
   body.push(panel(rearBottom),panel(rearTop));
+  // Join the quarter panels to the rear glass and seat the side glazing
+  // on a full-width belt rail, including the tapered corner of the body.
+  for(const side of [-1,1]){
+    const jamb=[[side*.521,1.324,-1.736],[side*.485,1.320,-1.736],[side*.45,1.576,-1.686],[side*.493,1.570,-1.687]];
+    body.push(panel(side>0?jamb:jamb.reverse()),
+      bar([side*.547,1.105,-1.738],[side*.466,1.677,-1.654],.027,10),
+      bar([side*.613,1.119,-1.538],[side*.661,1.119,-.635],.034,10),
+      bar([side*.613,1.119,-1.538],[side*.547,1.092,-1.738],.034,10));
+    const apron=[[side*.609,1.047,-1.528],[side*.546,1.035,-1.738],[side*.547,1.119,-1.738],[side*.612,1.148,-1.528]];
+    body.push(panel(side>0?apron:apron.reverse()));
+    bright.push(bar([side*.632,1.135,-1.53],[side*.685,1.135,-.648],.007,8));
+  }
   pane(glazing,seal,[[.493,1.324,-1.734],[-.493,1.324,-1.734],
     [-.460,1.571,-1.686],[.460,1.571,-1.686]],.022);
 
@@ -264,7 +299,8 @@ export function buildFordTudorBody(chassis, materials, powered) {
       loft([[z-.052,width*.9,.784,1.163],[z+.043,width,.79,1.226],[z+.117,width*.96,.78,1.204]]).translate(x,0,0));
     for (const strip of [-2,-1,0,1,2]) {
       const stripeX = x + strip*width*.31;
-      seams.push(bar([stripeX,.925,z+.128],[stripeX,.916,z+.401],.0028,6));
+      seams.push(bar([stripeX,.925,z+.128],[stripeX,.916,z+.401],.0028,6),
+        bar([stripeX,.921,z+.119],[stripeX,1.176,z+.119],.0038,6));
     }
     seams.push(bar([x-width*.83,.887,z+.467],[x+width*.83,.887,z+.467],.006,7));
   }

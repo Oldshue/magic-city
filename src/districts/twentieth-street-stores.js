@@ -55,8 +55,8 @@ function makeShopMaterials(surfaces, reflection) {
       color:0xbb8d55, metalness:0.73, roughness:0.47, envMap:reflection, envMapIntensity:0.55,
     }),
     glass: new THREE.MeshPhysicalMaterial({
-      color:0xd8ded1, metalness:0.12, roughness:0.19, envMap:reflection, envMapIntensity:0.43,
-      clearcoat:0.6, side:THREE.DoubleSide, opacity:0.24, transparent:true, depthWrite:false,
+      color:0x66817d, metalness:.10, roughness:.095, envMap:reflection, envMapIntensity:1.17,
+      clearcoat:.95, clearcoatRoughness:.075, side:THREE.DoubleSide, opacity:.19, transparent:true, depthWrite:false,
       forceSinglePass:true,
     }),
     lamp: new THREE.MeshStandardMaterial({

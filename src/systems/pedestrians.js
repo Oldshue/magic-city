@@ -119,14 +119,15 @@ export function startPedestrians(ctx) {
         const dist = scale === 0.6 && prev && prev.route === route && prev.side === side
           ? prev.dist + (rand() < 0.5 ? 1 : -1) * 1.1
           : baseDist;
-        const baseSpeed = 1.1 + rand() * 0.6;
+        const paired = prev?.route===route && prev.side===side && !prev.paired && (scale===.6 || i%9===4);
+        const baseSpeed = 1.02 + rand() * 0.55;
         const speedVar = 0.75 + rand() * 0.5; // +/-25% seeded variation, stored alongside speed
         people.push({
           route, side,
-          dist,
-          speed: baseSpeed * speedVar,
+          paired, dist:paired ? prev.dist+.21 : dist,
+          speed: paired ? prev.speed : baseSpeed * speedVar,
           speedVar,
-          dir: rand() < 0.5 ? 1 : -1,
+          dir: paired ? prev.dir : (rand() < 0.5 ? 1 : -1),
           bob: rand() * Math.PI * 2,
           paletteIdx: Math.floor(rand() * 8),
           hatStyle: rand() < 0.5 ? 0 : 1, // 0 fedora (brim+crown), 1 cloche (round cap)
@@ -274,9 +275,9 @@ export function startPedestrians(ctx) {
   // with knee flexion, counter-swinging elbow-bent arms — a walking
   // person, not a bell on a stick. All parts remain instanced families.
   const coatGeo = new THREE.CylinderGeometry(0.15, 0.19, 0.52, 8);      // chest to hip
-  const skirtGeo = new THREE.CylinderGeometry(0.19, 0.225, 0.34, 8);    // coat flare to the knee
+  const skirtGeo = new THREE.CylinderGeometry(.19,.223,.34,12).scale(1,1,.72);    // coat flare to the knee
   const shoulderGeo = new THREE.BoxGeometry(0.42, 0.13, 0.22);
-  const headGeo = new THREE.SphereGeometry(0.093, 8, 6);
+  const headGeo = new THREE.SphereGeometry(.116, 10, 8).scale(.79,1,.91);
   const brimGeo = new THREE.CylinderGeometry(0.175, 0.175, 0.028, 10);
   const crownGeo = new THREE.CylinderGeometry(0.088, 0.106, 0.16, 8);
   const armUGeo = new THREE.CylinderGeometry(0.041, 0.045, 0.3, 6);     // shoulder to elbow
@@ -352,7 +353,7 @@ export function startPedestrians(ctx) {
   const shadowTexture = new THREE.DataTexture(shadowPixels, shadowSize, shadowSize, THREE.RGBAFormat);
   shadowTexture.needsUpdate = true;
   const shadowMaterial = new THREE.MeshBasicMaterial({
-    map: shadowTexture, transparent: true, opacity: .62,
+    map: shadowTexture, transparent: true, opacity: .91,
     depthWrite: false, toneMapped: false, polygonOffset: true,
     polygonOffsetFactor: -2, polygonOffsetUnits: -2,
   });
@@ -398,6 +399,7 @@ export function startPedestrians(ctx) {
     segDir.subVectors(b, a).normalize();
   }
 
+  let walkingTime=0;
   // getDayPhase reserved for future day/night pedestrian density tuning.
   void getDayPhase;
   const vehicle={driving:false,x:0,z:0};
@@ -425,6 +427,7 @@ export function startPedestrians(ctx) {
 
   return {
     update(dt, elapsed, rain=0) {
+      walkingTime+=dt;
       ctx.driving?.getState(vehicle);
       highDetail?.beginFrame();
       for (let i = 0; i < people.length; i++) {
@@ -493,9 +496,23 @@ export function startPedestrians(ctx) {
           p.dist += p.speed*p.dir*dt;
           sample(p.route,p.dist,true);
           heading=Math.atan2(segDir.x*p.dir,segDir.z*p.dir);
-          const edge=(p.route.width/2+2)*p.side*p.dir;
+          const edge=(p.route.width/2+(p.paired?1.26:2))*p.side*p.dir;
           ox=pos.x+segDir.z*edge;
           oz=pos.z-segDir.x*edge;
+          // Route walkers pass storefront shoppers on the curb side. Keep
+          // crossing reservations and the shoppers' authored paths intact.
+          if(in20thStreetBlock(ox,oz) && Math.abs(ox)>11){
+            const side=Math.sign(ox);
+            let offset=0;
+            for(const other of blockWalkers){
+              const gap=Math.abs(oz-other.z);
+              if(gap>2.6 || Math.abs(ox-other.x)>.85)continue;
+              const clearance=side*(ox-other.x)+.79;
+              offset=Math.max(offset,clearance*(1-THREE.MathUtils.smoothstep(gap,.75,2.6)));
+            }
+            p.shopOffset=THREE.MathUtils.damp(p.shopOffset??offset,offset,10,dt);
+            ox-=side*Math.min(p.shopOffset,Math.max(0,Math.abs(ox)-11.36));
+          }else p.shopOffset=undefined;
         }
         if(!p.journey){
           if(vehicle.onFoot && vehicle.y<2.4 && !p.actor && !p.prop &&
@@ -515,7 +532,7 @@ export function startPedestrians(ctx) {
         const fwdX = Math.sin(heading), fwdZ = Math.cos(heading);
         const moving = ((!p.standing && (p.strideSpeed ?? p.speed)>.045) || p.actor?.moving===true) ? 1 : 0;
         const stride = moving ? 5.2 : 1.2;
-        const walkPhase = elapsed * stride + p.bob;
+        const walkPhase = walkingTime * stride + p.bob;
         const bobY = 0.02 * Math.sin(walkPhase * 2) * moving + (!moving ? 0.008 * Math.sin(walkPhase) : 0);
 
         q.setFromAxisAngle(up, heading);
@@ -526,7 +543,7 @@ export function startPedestrians(ctx) {
         const floor = p.floor ?? p.actor?.groundY ?? (onPavement ? SIDEWALK_HEIGHT : 0);
         const groundY = floor + bobY;
 
-        shadowScale.set(.78 * S, 1, .78 * S);
+        shadowScale.set(.84 * S, 1, 1.58 * S);
         tmpPos.set(ox, floor + .012, oz);
         m.compose(tmpPos, q, shadowScale);
         shadowMesh.setMatrixAt(i, m);
@@ -590,8 +607,9 @@ export function startPedestrians(ctx) {
         tmpPos.set(ox, groundY + 1.19 * S, oz);
         m.compose(tmpPos, q, sBody);
         coatMesh.setMatrixAt(i, m);
-        tmpPos.set(ox, groundY + 0.78 * S, oz);
-        m.compose(tmpPos, q, sBody);
+        const dress=p.hatStyle===1;
+        tmpPos.set(ox, groundY + (dress?.722:.833) * S, oz);
+        m.compose(tmpPos, q, sProp.set(S,S*(dress?1.38:.73),S));
         skirtMesh.setMatrixAt(i, m);
         tmpPos.set(ox, groundY + 1.42 * S, oz);
         m.compose(tmpPos, q, sBody);
@@ -626,11 +644,11 @@ export function startPedestrians(ctx) {
         const kneeL = moving * 0.6 * Math.max(0, Math.sin(walkPhase + Math.PI - 0.5));
         const armR = -swingR * 0.75;
         const armL2 = -swingL * 0.75;
-        const elbow = 0.38;
+        const elbow = -.21;
 
         // Right side (lateral +0.1 hip / +0.24 shoulder), then left.
-        placeLimb(thighMesh, i * 2, 0.1, 0.95, swingR, 0.42);
-        jointEnd(0.1, 0.95, swingR, 0.42, tmpV2);
+        placeLimb(thighMesh, i * 2, 0.081, 0.875, swingR, 0.42);
+        jointEnd(0.081, 0.875, swingR, 0.42, tmpV2);
         {
           qP.setFromAxisAngle(X_AXIS, swingR - kneeR);
           qJ.copy(q).multiply(qP);
@@ -639,12 +657,12 @@ export function startPedestrians(ctx) {
           m.compose(tmpPos, qJ, sBody);
           calfMesh.setMatrixAt(i * 2, m);
           tmpV.set(0, -0.4, 0.035).applyQuaternion(qJ);
-          tmpPos.set(tmpV2.x + tmpV.x * S, tmpV2.y + tmpV.y * S + 0.035 * S, tmpV2.z + tmpV.z * S);
+          tmpPos.set(tmpV2.x + tmpV.x * S, Math.max(floor+.035*S,tmpV2.y + tmpV.y * S - .02*S), tmpV2.z + tmpV.z * S);
           m.compose(tmpPos, qJ, sBody);
           shoeMesh.setMatrixAt(i * 2, m);
         }
-        placeLimb(thighMesh, i * 2 + 1, -0.1, 0.95, swingL, 0.42);
-        jointEnd(-0.1, 0.95, swingL, 0.42, tmpV2);
+        placeLimb(thighMesh, i * 2 + 1, -0.081, 0.875, swingL, 0.42);
+        jointEnd(-0.081, 0.875, swingL, 0.42, tmpV2);
         {
           qP.setFromAxisAngle(X_AXIS, swingL - kneeL);
           qJ.copy(q).multiply(qP);
@@ -653,13 +671,13 @@ export function startPedestrians(ctx) {
           m.compose(tmpPos, qJ, sBody);
           calfMesh.setMatrixAt(i * 2 + 1, m);
           tmpV.set(0, -0.4, 0.035).applyQuaternion(qJ);
-          tmpPos.set(tmpV2.x + tmpV.x * S, tmpV2.y + tmpV.y * S + 0.035 * S, tmpV2.z + tmpV.z * S);
+          tmpPos.set(tmpV2.x + tmpV.x * S, Math.max(floor+.035*S,tmpV2.y + tmpV.y * S - .02*S), tmpV2.z + tmpV.z * S);
           m.compose(tmpPos, qJ, sBody);
           shoeMesh.setMatrixAt(i * 2 + 1, m);
         }
 
-        placeLimb(armMesh, i * 2, 0.24, 1.42, armR, 0.3);
-        jointEnd(0.24, 1.42, armR, 0.3, tmpV2);
+        placeLimb(armMesh, i * 2, 0.213, 1.42, armR, 0.3);
+        jointEnd(0.213, 1.42, armR, 0.3, tmpV2);
         {
           qP.setFromAxisAngle(X_AXIS, armR + elbow);
           qJ.copy(q).multiply(qP);
@@ -668,8 +686,8 @@ export function startPedestrians(ctx) {
           m.compose(tmpPos, qJ, sBody);
           armLMesh.setMatrixAt(i * 2, m);
         }
-        placeLimb(armMesh, i * 2 + 1, -0.24, 1.42, armL2, 0.3);
-        jointEnd(-0.24, 1.42, armL2, 0.3, tmpV2);
+        placeLimb(armMesh, i * 2 + 1, -0.213, 1.42, armL2, 0.3);
+        jointEnd(-0.213, 1.42, armL2, 0.3, tmpV2);
         {
           qP.setFromAxisAngle(X_AXIS, armL2 + elbow);
           qJ.copy(q).multiply(qP);

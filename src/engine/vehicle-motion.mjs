@@ -205,6 +205,23 @@ export function stepDrift(car, held, steer, dt, wetness=0) {
   return car.slip;
 }
 
+// Axis-separated contacts retain the tangent. Only the closing component
+// drives the impact cue. A sustained scrape must not compound a fixed loss.
+export function deflectSedan(car, nx, nz) {
+  const normal = car.vx*nx + car.vz*nz;
+  const impact = Math.abs(normal);
+  const tangent = car.vx*nz - car.vz*nx;
+  const rebound = Math.max(0,impact-.65)*.09*Math.sign(normal);
+  car.vx = tangent*nz - rebound*nx;
+  car.vz = -tangent*nx - rebound*nz;
+  const retained = Math.min(Math.abs(car.speed),Math.abs(tangent));
+  car.speed = Math.sign(car.speed)*retained;
+  const grip = retained / Math.max(.001,Math.hypot(tangent,normal));
+  car.slip = (car.slip ?? 0)*grip;
+  car.drift = (car.drift ?? 0)*grip;
+  return impact;
+}
+
 export function stepSedanControls(car, throttle, steer, parking, dt, handbrake=false, wetness=0) {
   const config = car.configuration ?? LARGE_SEDAN;
   const speed = car.speed;
@@ -222,8 +239,12 @@ export function stepSedanControls(car, throttle, steer, parking, dt, handbrake=f
   }
   stepDrift(car,handbrake && !parking,steer,dt,wetness);
   const gripAngle = Math.atan2(config.grip * config.wheelbase * (1 + 1.14*car.drift), car.speed * car.speed);
-  const target = steer * Math.min(config.steeringLock, gripAngle);
-  car.steeringAngle = target + (car.steeringAngle - target) * Math.exp(-config.steeringResponse * dt);
+  const input = steer*(.68+.32*Math.abs(steer));
+  const target = input * Math.min(config.steeringLock, gripAngle);
+  const pace = Math.min(1,Math.abs(car.speed)/config.maxSpeed);
+  const centering = Math.abs(target)<Math.abs(car.steeringAngle) || target*car.steeringAngle<0;
+  const response = config.steeringResponse*(centering ? 1.28+.23*pace : 1-.19*pace);
+  car.steeringAngle += (target-car.steeringAngle)*-Math.expm1(-response*dt);
 }
 
 export function sedanYawRate(speed, steering, wheelbase = LARGE_SEDAN.wheelbase) {

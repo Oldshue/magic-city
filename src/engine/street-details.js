@@ -50,6 +50,38 @@ export function streetcarTrackChunks(lines,maxLength=6){
   return chunks;
 }
 
+// Index the same short rail sections used by the renderer. Sample each tyre
+// separately, with a rounded shoulder to approximate the contact patch.
+export function createTrackContact(lines){
+  const cells=new Map();
+  for(const c of streetcarTrackChunks(lines)){
+    c.sin=Math.sin(c.heading);c.cos=Math.cos(c.heading);
+    const r=c.length*.5+1.3;
+    for(let i=Math.floor((c.mx-r)/12);i<=Math.floor((c.mx+r)/12);i++){
+      for(let j=Math.floor((c.mz-r)/12);j<=Math.floor((c.mz+r)/12);j++){
+        const key=i*65536+j;
+        if(!cells.has(key))cells.set(key,[]);
+        cells.get(key).push(c);
+      }
+    }
+  }
+  return (x,z)=>{
+    const pieces=cells.get(Math.floor(x/12)*65536+Math.floor(z/12));
+    if(!pieces)return 0;
+    let lift=0;
+    for(const c of pieces){
+      const dx=x-c.mx,dz=z-c.mz;
+      if(Math.abs(dx*c.sin+dz*c.cos)>c.length*.5+.03)continue;
+      const across=Math.abs(dx*c.cos-dz*c.sin);
+      if(across>1.19)continue;
+      const bed=.004*(1-THREE.MathUtils.smoothstep(across,1.02,1.19));
+      const rail=.006*(1-THREE.MathUtils.smoothstep(Math.abs(across-STREETCAR_GAUGE*.5),.036,.16));
+      lift=Math.max(lift,bed+rail);
+    }
+    return lift;
+  };
+}
+
 function pavingTexture(size=128){
   const data=new Uint8Array(size*size*4);
   for(let y=0;y<size;y++)for(let x=0;x<size;x++){

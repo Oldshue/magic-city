@@ -63,7 +63,8 @@ export function windowGrid(opts) {
   mullionL.translate(-width * 0.26, 0, (GLASS_Z + REVEAL_FRONT) / 2);
   const mullionR = new THREE.BoxGeometry(0.06, height, 0.04);
   mullionR.translate(width * 0.26, 0, (GLASS_Z + REVEAL_FRONT) / 2);
-  const trimUnitGeo = mergeGeometries([revealGeo, mullionL, mullionR]);
+  const meetingRail=new THREE.BoxGeometry(width,.053,.047).translate(0,height*.115,GLASS_Z+.085);
+  const trimUnitGeo = mergeGeometries([revealGeo, mullionL, mullionR,meetingRail]);
   const trimMesh = new THREE.InstancedMesh(trimUnitGeo, materials.steelDark, count);
 
   // --- Merged projecting sill + lintel (past the reveal's outer lip). ---
@@ -93,6 +94,10 @@ export function windowGrid(opts) {
       ledgeMesh.setMatrixAt(n, m);
       m.makeTranslation(x, y, GLASS_Z);
       glassMesh.setMatrixAt(n, m);
+      if(!isNight && material===materials.glassDay){
+        const shade=.36+.47*rng();
+        glassMesh.instanceColor.setXYZ(n,shade*.79,shade*.92,shade);
+      }
       if (isNight) {
         const lit = rng() < litFraction;
         if (lit) {

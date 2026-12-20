@@ -1,6 +1,7 @@
 import { GLTFLoader } from '../../vendor/addons/loaders/GLTFLoader.js';
 import { clone } from '../../vendor/addons/utils/SkeletonUtils.js';
 import { findCounterFace, updateCounterFace } from './counter-face.js';
+import { createStreetPose } from './street-pose.js';
 import { createWalkFootContacts } from './walk-foot-contacts.js';
 import { createUmbrellas } from './rain-umbrella.js';
 import { createCrownGuestPose } from './crown-guest-pose.js';
@@ -90,6 +91,7 @@ export function createStreetCharacters({THREE, scene, camera, environment}) {
     slot.umbrella?.restore();
     if (slot.headAdjusted) slot.head.quaternion.copy(slot.headRotation);
     if (slot.torsoAdjusted) slot.torso.quaternion.copy(slot.torsoRotation);
+    slot.pose?.restore();
     slot.headAdjusted = false;
     slot.torsoAdjusted = false;
   }
@@ -108,7 +110,7 @@ export function createStreetCharacters({THREE, scene, camera, environment}) {
       instance.traverse(mesh=>{
         if (mesh.isMesh && /suit|fedora|felt/i.test(mesh.material.name)) wardrobe.push([mesh,mesh.material]);
       });
-      slot = {instance,mixer,clips,wardrobe,face:findCounterFace(instance),
+      slot = {instance,mixer,clips,wardrobe,pose:createStreetPose(instance),face:findCounterFace(instance),
         headRotation:new THREE.Quaternion(), head:instance.getObjectByName('head'), gazeYaw:0, gazePitch:0,
         torsoRotation:new THREE.Quaternion(), torso:instance.getObjectByName('spine_03'),
         hand:instance.getObjectByName('hand_r'),finger:instance.getObjectByName('middle_01_r')};
@@ -169,6 +171,11 @@ export function createStreetCharacters({THREE, scene, camera, environment}) {
       slot.instance.scale.setScalar(person.scale);
       slot.instance.visible=true;
       slot.mixer.update(dt);
+      const serving = dining?.seat || dining?.mode || person.actor?.entrancePress?.amount>.001;
+      if ((!controlled || (!cue && browsing!=null)) && !serving && !person.actor?.fabricContact && !person.actor?.carries && !(person.umbrella?.amount>.01)) {
+        // Keep the inspection gesture and head turn while planting the shopper's feet.
+        slot.pose?.apply(action===walk ? walk.time/walk.getClip().duration : null,browsing!=null);
+      }
       if (person.streetHeight || dining) {
         const gait = action===walk ? walk.time/walk.getClip().duration : null;
         if (gait!=null) {

@@ -55,7 +55,8 @@ export function makeDisplayMaterials(environment) {
   const highlight=(color,roughness,metalness=0)=>new THREE.MeshStandardMaterial({
     color,roughness,metalness,envMap:environment,envMapIntensity:.34,
   });
-  const pane=glass(0xd9e7de,.16,.21);
+  const pane=glass(0x738984,.14,.085);
+  pane.clearcoat=.96;pane.clearcoatRoughness=.065;pane.envMapIntensity=1.18;
   pane.name='Recessed storefront glazing';
   return {
     pane,

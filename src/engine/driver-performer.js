@@ -2,6 +2,7 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { GLTFLoader } from '../../vendor/addons/loaders/GLTFLoader.js';
 import { prepareCharacter } from './street-characters.js';
 import { clone } from '../../vendor/addons/utils/SkeletonUtils.js';
+import { createStreetPose } from './street-pose.js';
 import { createDriverContacts } from './driver-contact.js';
 import { addDetectiveCuffs } from './detective-cuffs.js';
 import { DRIVER_MARK } from './vehicle-motion.mjs';
@@ -14,6 +15,15 @@ let driverSource;
 function loadDriver() {
   driverSource ??= new GLTFLoader().loadAsync('./data/art/detective.glb?v=tailoring').then(source=>{
     prepareCharacter(source.scene);
+    // Give the cocked crown clearance over the hair at the temples and nape.
+    source.scene.traverse(mesh=>{
+      if(!mesh.isMesh || !/fedora/i.test(mesh.material.name))return;
+      const g=mesh.geometry.clone();
+      g.computeBoundingBox();
+      const center=g.boundingBox.getCenter(new THREE.Vector3());
+      g.translate(-center.x,-center.y,-center.z).scale(1.15,1.09,1.15).translate(center.x,center.y,center.z);
+      mesh.geometry=g;
+    });
     return source;
   });
   return driverSource;
@@ -27,7 +37,7 @@ export function createDriverPerformer(scene,{motoristColor,wardrobe}={}) {
   group.visible = false;
   scene.add(group);
   const actions = new Map();
-  let mixer, active, waiting, contacts, silk, worn;
+  let mixer, active, waiting, contacts, silk, worn, streetPose;
   let gripWeight = 0, gripFitted = false;
   const arrival = new THREE.Vector3();
   loadDriver().then(({scene:source,animations})=>{
@@ -64,6 +74,7 @@ export function createDriverPerformer(scene,{motoristColor,wardrobe}={}) {
       idle.play();
       mixer.update(0);
       contacts = createDriverContacts(asset, group);
+      streetPose = createStreetPose(asset);
       idle.stop();
     }
     if (waiting) play(waiting.name,waiting.pose,0);
@@ -72,6 +83,7 @@ export function createDriverPerformer(scene,{motoristColor,wardrobe}={}) {
 
   function play(name, pose, dt) {
     contacts?.restore();
+    streetPose?.restore();
     const next = actions.get(name);
     if (!next) {
       waiting = {name,pose};
@@ -111,7 +123,10 @@ export function createDriverPerformer(scene,{motoristColor,wardrobe}={}) {
       group.visible = true;
       const walk = actions.get('Walk');
       if (walk) walk.timeScale = speed / (SCALE * WALK_SPEED);
-      if (play(speed > 0.02 ? 'Walk' : 'Idle', null, dt)) contacts?.groundWalk(heightAt);
+      if (play(speed > 0.02 ? 'Walk' : 'Idle', null, dt)) {
+        streetPose?.apply(speed>.02 ? walk.time/walk.getClip().duration : null);
+        contacts?.groundWalk(heightAt);
+      }
     },
     access(car, motion, phase, heightAt) {
       gripWeight = 0;
@@ -152,6 +167,7 @@ export function createDriverPerformer(scene,{motoristColor,wardrobe}={}) {
       group.visible = false;
       gripWeight = 0;
       contacts?.restore();
+      streetPose?.restore();
       waiting = null;
       active?.stop();
       active = null;

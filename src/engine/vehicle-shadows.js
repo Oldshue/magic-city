@@ -36,7 +36,7 @@ export function createVehicleShadowBatch(scene,capacity,{name='Vehicle'}={}) {
   const underGeo=new THREE.PlaneGeometry(1,1);underGeo.rotateX(-Math.PI/2);
   const tireGeo=new THREE.PlaneGeometry(1,1);tireGeo.rotateX(-Math.PI/2);
   const underbody=new THREE.InstancedMesh(underGeo,shadowMaterial(radialTexture(96,.86,1.08),.89),capacity);
-  const tires=new THREE.InstancedMesh(tireGeo,shadowMaterial(radialTexture(64,.88,1.8),.9),capacity*4);
+  const tires=new THREE.InstancedMesh(tireGeo,shadowMaterial(radialTexture(64,.98,1.19),.97),capacity*4);
   underbody.name=name+' underbody shadows';tires.name=name+' tire contact shadows';
   underbody.userData.noShadow=tires.userData.noShadow=true;
   underbody.frustumCulled=tires.frustumCulled=false;
@@ -69,7 +69,8 @@ export function createVehicleShadowBatch(scene,capacity,{name='Vehicle'}={}) {
       const wx=x+wheel.x*cosine+wheel.z*sine;
       const wz=z-wheel.x*sine+wheel.z*cosine;
       position.set(wx,ROAD_HEIGHT+(supportList[i]??0)+.009,wz);
-      scale.set(.62,1,.84);
+      rotation.setFromAxisAngle(up,heading+(wheel.holder?.rotation.y ?? 0));
+      scale.set(.49,1,.71);
       matrix.compose(position,rotation,scale);
       tires.setMatrixAt(index*4+i,matrix);
     }

@@ -71,13 +71,13 @@ export async function loadFacadeSurfaces(ctx) {
   glazedStone.envMap = ctx.environment;
   glazedStone.envMapIntensity = .24;
   const glazing = new THREE.MeshPhysicalMaterial({
-    color:0xb0b8b1, transparent:true, opacity:.22, depthWrite:false,
-    roughness:.18, metalness:.27, clearcoat:.54, clearcoatRoughness:.18,
-    envMap:ctx.environment, envMapIntensity:.66,
+    color:0x435956, transparent:true, opacity:.28, depthWrite:false,
+    roughness:.105, metalness:.12, clearcoat:1, clearcoatRoughness:.08,
+    envMap:ctx.environment, envMapIntensity:1.16,
   });
   ctx.streetReflection?.reflect(glazing);
   const image = bakedOfficeWall();
-  const plaster = new THREE.MeshStandardMaterial({color:0xa99880, roughness:.95});
+  const plaster = new THREE.MeshStandardMaterial({color:0x665946, roughness:.96});
   const rooms = [0xffdfab, 0xffebcc, 0xe6cfaa].map((color,i) => registerNightEmission(
     new THREE.MeshStandardMaterial({color:0xb6a28b, map:image, emissive:color, emissiveMap:image, roughness:.95}),
     .034, [.68,.46,.29][i],
@@ -99,8 +99,9 @@ export async function loadFacadeSurfaces(ctx) {
     sash:new THREE.MeshStandardMaterial({color:0x343e39, metalness:.4, roughness:.49}),
     woodSash:new THREE.MeshStandardMaterial({color:0x49403a, roughness:.76}),
     terrace:new THREE.MeshStandardMaterial({color:0x7c7567, roughness:.92}),
-    dark:new THREE.MeshStandardMaterial({color:0x46463b, roughness:.91}),
-    linen:new THREE.MeshStandardMaterial({color:0xd9c9ad, roughness:.96, emissive:0x343025, emissiveIntensity:.12}),
+    dark:new THREE.MeshStandardMaterial({color:0x202622, roughness:.94}),
+    drape:new THREE.MeshStandardMaterial({color:0x594032,roughness:.97,side:THREE.DoubleSide}),
+    linen:new THREE.MeshStandardMaterial({color:0xa89776, roughness:.96, emissive:0x302519, emissiveIntensity:.075}),
     desk:new THREE.MeshStandardMaterial({color:0x554133, roughness:.78}),
     brass:new THREE.MeshStandardMaterial({color:0x92724c, metalness:.50, roughness:.44, envMap:ctx.environment}),
   };
@@ -204,7 +205,7 @@ function recessedWindow(B, M, opening, options) {
 
   // Room pockets have their own walls and ceiling behind the opening. Small props
   // on street-level rooms stay in view as the player walks past them.
-  const depth = detailed ? 1.64 : .83;
+  const depth = detailed ? 2.12 : 1.18;
   const roomZ = -.42-depth/2;
   const occupied = random() < (detailed ? .52 : .26);
   const back = occupied ? M.rooms[Math.floor(random()*M.rooms.length)] : M.dark;
@@ -222,11 +223,50 @@ function recessedWindow(B, M, opening, options) {
   }
 
   const rolled = random();
-  if (rolled > .27) {
-    const drop = Math.min(height*.68,.28+(rolled-.27)*1.6);
-    const linenTop = rise ? spring-.045 : top-.06;
-    B.box(M.linen,x,linenTop-drop/2,-.51,width-.16,drop,.027,'Linen roller shades',false);
-    B.box(sash,x,linenTop-drop,-.49,width-.12,.036,.039,'Window sashes');
+  const railY=spring-.065;
+  const clearHeight=railY-bottom;
+  if(rolled>.62){
+    const drop=clearHeight*(.18+.53*random());
+    const count=Math.max(3,Math.min(detailed?22:10,Math.ceil(drop/.105)));
+    const pitch=drop/count;
+    const tilt=.26+random()*.58;
+    for(let i=0;i<count;i++){
+      const slat=new THREE.BoxGeometry(width-.14,pitch*.72,.034);
+      B.put(M.linen,slat.rotateX(tilt).translate(x,railY-(i+.5)*pitch,-.539),'Venetian blinds',false);
+    }
+    B.box(sash,x,railY-drop,-.529,width-.13,.031,.043,'Window sashes',false);
+  }else if(rolled>.34 || rise){
+    const panels=rolled<.14?1:2;
+    const hem=bottom+.06+random()*.18;
+    for(let k=0;k<panels;k++){
+      const sign=k===0?-1:1;
+      const span=width*(.09+random()*.17);
+      const fabric=new THREE.PlaneGeometry(span,railY-hem,12,3);
+      const p=fabric.attributes.position;
+      for(let j=0;j<p.count;j++){
+        const u=p.getX(j)/span+.5;
+        const v=p.getY(j)/(railY-hem)+.5;
+        p.setXYZ(j,x+sign*(half-.055-u*span*(1-.21*Math.sin(v*Math.PI))),p.getY(j)+(railY+hem)/2,-.56+.045*Math.cos(u*Math.PI*8));
+      }
+      fabric.computeVertexNormals();B.put(M.drape,fabric,'Gathered office curtains',false);
+    }
+  }else if(rolled>.18){
+    const drop=clearHeight*(.15+.38*random());
+    B.box(M.linen,x,railY-drop/2,-.51,width-.16,drop,.027,'Linen roller shades',false);
+    B.box(sash,x,railY-drop,-.49,width-.12,.036,.039,'Window sashes');
+  }
+  if(rise){
+    const transom=bottom+clearHeight*.62;
+    bar(x-half,transom,x+half,transom,.064);
+    for(const sign of [-1,1])bar(x+sign*width*.27,bottom,x+sign*width*.27,spring,.043);
+  }
+  if(occupied && random()<.48){
+    const sx=x+(random()-.5)*width*.55, z=rear+.25;
+    const deskY=bottom+.22+random()*.18;
+    const bodyHeight=Math.min(.79,clearHeight*.37);
+    B.box(M.desk,sx,deskY,z,.62,.12,.27,'Office furniture',false);
+    B.put(M.dark,new THREE.SphereGeometry(.24,10,7).scale(1,bodyHeight/.48,.62).translate(sx,deskY+bodyHeight*.45,z+.06),'Office silhouettes',false);
+    B.put(M.dark,new THREE.SphereGeometry(.124,10,7).scale(.85,1.12,.91).translate(sx+.042,deskY+bodyHeight+.068,z+.08),'Office silhouettes',false);
   }
   if (!detailed) return;
   const side = random()<.5 ? 1 : -1;

@@ -190,7 +190,7 @@ export function startStreetcars(ctx) {
     const stopPts = (ROUTE_STOPS[line.name] || []).map(([x, z]) => new THREE.Vector3(x, 0, z));
     cars.push({
       group, pts, segLens, total,
-      dist: Math.random() * total,
+      dist: Math.random() * total, speed:SPEED,
       glowMat, glowBackMat, windowMat, spillMat,
       stops: stopPts,
       dwellUntil: 0, // clock timestamp; while elapsed < dwellUntil, car holds at zero speed
@@ -199,6 +199,9 @@ export function startStreetcars(ctx) {
     lineIndex++;
   }
 
+  // The sky clock can be pinned for photography or changed by the player.
+  // Stop durations follow simulation time even when daylight is frozen.
+  let serviceTime=0;
   const carPositions = cars.map((c) => c.group.position);
 
   const pos = new THREE.Vector3();
@@ -237,12 +240,27 @@ export function startStreetcars(ctx) {
       const phase = getDayPhase();
       const night = phase < 0.22 || phase > 0.8 ? 1 : 0;
       const op = night * 0.85;
-      const clock = elapsed;
+      serviceTime+=dt;
+      const clock=serviceTime;
       for (const car of cars) {
         const dwelling = clock < car.dwellUntil;
         if (!dwelling) {
-          car.dist += SPEED * dt;
-        }
+          sampleAt(car,car.dist);
+          dir.normalize();
+          let desired=SPEED;
+          if(car.dwellStopIdx<0){
+            for(const st of car.stops){
+              const dx=st.x-pos.x,dz=st.z-pos.z;
+              const ahead=dx*dir.x+dz*dir.z;
+              const across=Math.abs(dx*dir.z-dz*dir.x);
+              if(ahead<=0 || across>=DWELL_RADIUS)continue;
+              const room=Math.max(0,ahead-Math.sqrt(DWELL_RADIUS**2-across**2));
+              desired=Math.min(desired,Math.sqrt(3.4*room+.09));
+            }
+          }
+          car.speed+=Math.max(-2.1*dt,Math.min(1.16*dt,desired-car.speed));
+          car.dist+=car.speed*dt;
+        } else car.speed=0;
         const heading = sampleAt(car, car.dist);
         car.group.position.set(pos.x, 0.15, pos.z);
         car.group.rotation.y = heading;
@@ -260,6 +278,7 @@ export function startStreetcars(ctx) {
             for (let si = 0; si < car.stops.length; si++) {
               const st = car.stops[si];
               if (Math.hypot(pos.x - st.x, pos.z - st.z) < DWELL_RADIUS) {
+                car.speed=0;
                 car.dwellUntil = clock + DWELL_TIME;
                 car.dwellStopIdx = si;
                 break;
